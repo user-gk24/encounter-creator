@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monster Stat Block Builder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bitter:wght@400;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>Monster Stat Block Builder</h1><p>Fill in the form and the stat block updates as you type.</p></header>
+<main>
+<div class="leftcol">
+<section id="cloud" class="cloud">
+<div class="crow"><b>My monsters</b><span class="out-only"><button type="button" id="cloudLogin">Log in with Google</button></span><span class="in-only">Logged in as <span id="cloudUser"></span> · <button type="button" class="link" id="cloudLogout">Log out</button></span></div>
+<div class="in-only">
+<div class="crow"><button type="button" id="cloudSave">Save to cloud</button><button type="button" class="ghost" id="cloudSaveNew">Save as copy</button><button type="button" class="ghost" id="cloudNew">New monster</button><button type="button" class="ghost" id="cloudBulk">Upload JSON files…</button><input type="file" id="cloudBulkFile" accept=".json,application/json" multiple hidden></div>
+<div id="cloudCurrent" class="cur">New monster (not saved yet)</div>
+<input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters">
+<ul id="cloudList"></ul>
+</div>
+<div id="cloudMsg" class="cmsg"></div>
+</section>
+<form id="f" onsubmit="return false" autocomplete="off">
+<fieldset><legend>Basics</legend><div class="grid">
+<label class="wide">Name<input id="name" placeholder="e.g. Ember Wyrmling"></label>
+<label>Size<select id="size"><option>Tiny</option><option>Small</option><option selected>Medium</option><option>Large</option><option>Huge</option><option>Gargantuan</option></select></label>
+<label>Type<select id="type"></select></label>
+<label>Subtype (optional)<input id="subtype" placeholder="e.g. goblinoid"></label>
+<label>Alignment<select id="align"></select></label>
+<label>Initiative<input id="initiative" placeholder="e.g. +4 or 15"></label>
+<label>Armor Class<input id="ac" placeholder="e.g. 15 (natural armor)"></label>
+<label>Hit die<select id="hitdie"></select></label>
+<label>Custom HP (optional)<input id="hpcustom" placeholder="e.g. 52 or 2d6+3"></label>
+<label>Hit Points (result)<input id="hp" readonly placeholder="Choose a hit die or enter custom HP"></label>
+<label>Speed<input id="speed" placeholder="e.g. 30 ft., fly 60 ft."></label>
+</div></fieldset>
+<fieldset><legend>Ability scores</legend><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(80px,1fr))">
+<label>STR<input type="number" id="str" placeholder="10"></label><label>DEX<input type="number" id="dex" placeholder="10"></label><label>CON<input type="number" id="con" placeholder="10"></label>
+<label>INT<input type="number" id="int" placeholder="10"></label><label>WIS<input type="number" id="wis" placeholder="10"></label><label>CHA<input type="number" id="cha" placeholder="10"></label>
+</div></fieldset>
+<fieldset><legend>Details</legend><div class="grid">
+<details class="fold wide" open><summary>Saving throw proficiencies</summary><div class="chips" id="saves"></div></details>
+<details class="fold wide" open><summary>Skill proficiencies</summary><div class="chips" id="skills"></div></details>
+<div class="fld"><span>Damage vulnerabilities</span><div class="ms" id="vuln"></div></div>
+<div class="fld"><span>Damage resistances</span><div class="ms" id="res"></div></div>
+<div class="fld"><span>Damage immunities</span><div class="ms" id="imm"></div></div>
+<div class="fld"><span>Condition immunities</span><div class="ms" id="cimm"></div></div>
+<label>Senses<input id="senses" placeholder="e.g. darkvision 60 ft., passive Perception 14"></label>
+<label>Languages<input id="langs" placeholder="e.g. Common, Draconic"></label>
+<label>Challenge rating<select id="cr"></select></label>
+<label>Proficiency bonus<input id="pb" readonly></label>
+</div></fieldset>
+<div id="sections"></div>
+<div class="bar"><button type="button" id="imgBtn" onclick="downloadJpeg()">Download JPEG</button><button type="button" class="ghost" onclick="window.print()">Print</button><button type="button" class="ghost" onclick="copyText()">Copy as text</button><button type="button" class="ghost" onclick="exportJSON()">Export JSON</button><button type="button" class="ghost" onclick="importClick()">Import JSON</button><input type="file" id="jsonFile" accept=".json,application/json" hidden></div>
+<p class="savebar"><span id="saveStatus"></span> <button type="button" class="link" onclick="changeResultsDir()">Change folder</button></p>
+</form>
+</div>
+<aside id="preview"><div class="sb" id="sb"></div></aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="app.js"></script>
+<script type="module" src="cloud.js"></script>
+</body>
+</html>

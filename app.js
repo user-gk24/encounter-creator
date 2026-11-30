@@ -1,0 +1,290 @@
+var $=function(i){return document.getElementById(i)};
+var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+
+var TYPES=['aberration','beast','celestial','construct','dragon','elemental','fey','fiend','giant','humanoid','monstrosity','ooze','plant','undead'];
+var ALIGNS=['lawful good','neutral good','chaotic good','lawful neutral','neutral','chaotic neutral','lawful evil','neutral evil','chaotic evil','unaligned','any alignment','any non-good alignment','any non-lawful alignment','any non-evil alignment','any chaotic alignment','any evil alignment'];
+var DMG=['acid','bludgeoning','cold','fire','force','lightning','necrotic','piercing','poison','psychic','radiant','slashing','thunder'];
+var DMG_SPECIAL=['bludgeoning, piercing, and slashing from nonmagical attacks','bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t silvered','bludgeoning, piercing, and slashing from nonmagical attacks that aren\'t adamantine'];
+var CONDS=['blinded','charmed','deafened','exhaustion','frightened','grappled','incapacitated','invisible','paralyzed','petrified','poisoned','prone','restrained','stunned','unconscious'];
+var LEGENDARY_INTRO='The monster can take 3 legendary actions, choosing from the options below. Only one legendary action can be used at a time and only at the end of another creature\'s turn. The monster regains spent legendary actions at the start of its turn.';
+
+var SECS=[
+{id:'traits',title:'Traits',add:'Add trait',ph:'Trait name'},
+{id:'actions',title:'Actions',add:'Add action',ph:'Action name'},
+{id:'bonus',title:'Bonus Actions',add:'Add bonus action',ph:'Bonus action name'},
+{id:'reactions',title:'Reactions',add:'Add reaction',ph:'Reaction name'},
+{id:'legendary',title:'Legendary Actions',add:'Add legendary action',ph:'Legendary action name',intro:true}
+];
+
+var CR=[['0',10],['1/8',25],['1/4',50],['1/2',100],['1',200],['2',450],['3',700],['4',1100],['5',1800],['6',2300],['7',2900],['8',3900],['9',5000],['10',5900],['11',7200],['12',8400],['13',10000],['14',11500],['15',13000],['16',15000],['17',18000],['18',20000],['19',22000],['20',25000],['21',33000],['22',41000],['23',50000],['24',62000],['25',75000],['26',90000],['27',105000],['28',120000],['29',135000],['30',155000]];
+CR.forEach(function(c,i){var o=document.createElement('option');o.value=i;o.textContent=c[0];$('cr').appendChild(o)});
+
+function fillSelect(id,list){
+  var s=$(id);
+  s.innerHTML='<option value="">Choose...</option>'+list.map(function(v){return'<option>'+esc(v)+'</option>'}).join('');
+}
+fillSelect('type',TYPES);
+fillSelect('align',ALIGNS);
+fillSelect('hitdie',['d4','d6','d8','d10','d12','d20']);
+
+// Multi-select dropdowns with checkboxes
+function buildMulti(id,opts){
+  var box=$(id);
+  box.innerHTML='<details><summary class="empty">None</summary><div class="panel">'+opts.map(function(o){return'<label><input type="checkbox" value="'+esc(o)+'"><span>'+esc(o)+'</span></label>'}).join('')+'</div></details>';
+  var d=box.querySelector('details'),sum=box.querySelector('summary');
+  box.addEventListener('change',function(){
+    var v=multiValue(id);
+    sum.textContent=v.length?v.join(', '):'None';
+    sum.className=v.length?'':'empty';
+  });
+}
+function multiValue(id){
+  return [].slice.call($(id).querySelectorAll('input:checked')).map(function(i){return i.value});
+}
+buildMulti('vuln',DMG);
+buildMulti('res',DMG.concat(DMG_SPECIAL));
+buildMulti('imm',DMG.concat(DMG_SPECIAL));
+buildMulti('cimm',CONDS);
+document.addEventListener('click',function(e){
+  [].slice.call(document.querySelectorAll('.ms details[open]')).forEach(function(d){if(!d.contains(e.target))d.removeAttribute('open')});
+});
+document.addEventListener('keydown',function(e){
+  if(e.key==='Escape')[].slice.call(document.querySelectorAll('.ms details[open]')).forEach(function(d){d.removeAttribute('open')});
+});
+
+var ABS=['str','dex','con','int','wis','cha'];
+var SKILLS=[['Acrobatics','dex'],['Animal Handling','wis'],['Arcana','int'],['Athletics','str'],['Deception','cha'],['History','int'],['Insight','wis'],['Intimidation','cha'],['Investigation','int'],['Medicine','wis'],['Nature','int'],['Perception','wis'],['Performance','cha'],['Persuasion','cha'],['Religion','int'],['Sleight of Hand','dex'],['Stealth','dex'],['Survival','wis']];
+function buildChips(id,items){
+  $(id).innerHTML=items.map(function(it){return'<label><input type="checkbox" value="'+esc(it[0])+'" data-ab="'+it[1]+'"><span>'+esc(it[2])+'</span></label>'}).join('');
+}
+buildChips('saves',ABS.map(function(a){return[a,a,a.toUpperCase()]}));
+buildChips('skills',SKILLS.map(function(s){return[s[0],s[1],s[0]+' ('+s[1].charAt(0).toUpperCase()+s[1].slice(1)+')']}));
+function profList(id,pb,label){
+  return [].slice.call($(id).querySelectorAll('input:checked')).map(function(i){
+    var m=Math.floor((abil(i.dataset.ab)-10)/2)+pb;
+    return label(i.value)+' '+(m>=0?'+':'')+m;
+  }).join(', ');
+}
+function joinList(a){return a.join(a.some(function(x){return x.indexOf(',')>-1})?'; ':', ')}
+
+function addEntry(sec,n,t){
+  var box=$('list-'+sec.id),e=document.createElement('div');e.className='entry';
+  var calc=sec.id!=='traits';
+  e.innerHTML='<div class="top"><input class="en" placeholder="'+sec.ph+'" value="'+esc(n||'')+'" aria-label="'+sec.ph+'"><button type="button" class="ghost rm" aria-label="Remove">Remove</button></div>'
+   +(calc?'<div class="row"><select class="ek" aria-label="Kind"><option value="">Kind...</option><option value="ability">Ability</option><option value="attack">Attack</option><option value="save">Save</option></select>'
+   +'<select class="es" aria-label="Stat used"><option value="">Stat...</option>'+ABS.map(function(a){return'<option value="'+a+'">'+a.toUpperCase()+'</option>'}).join('')+'</select><span class="calc"></span></div>'
+   +'<div class="row atk" hidden><select class="ea" aria-label="Attack type"><option value="melee-weapon">Melee weapon</option><option value="ranged-weapon">Ranged weapon</option><option value="melee-spell">Melee spell (magical)</option><option value="ranged-spell">Ranged spell (magical)</option></select>'
+   +'<input class="er" placeholder="Range, e.g. 5 ft. or 80/320 ft." aria-label="Range"></div>'
+   +'<div class="row atk" hidden><input class="ed" placeholder="Damage dice, e.g. 1d10" aria-label="Damage dice"><select class="edt" aria-label="Damage type"><option value="">Damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
+   +'<div class="row atk" hidden><input class="ed2" placeholder="Extra damage dice (optional), e.g. 4d6" aria-label="Extra damage dice"><select class="edt2" aria-label="Extra damage type"><option value="">Extra damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div><div class="pv" hidden></div>':'')
+   +'<textarea class="et" placeholder="Description'+(calc?' (type [] to insert the DC or attack bonus)':'')+'" aria-label="Description">'+esc(t||'')+'</textarea>';
+  e.querySelector('.rm').onclick=function(){e.remove();render()};
+  box.appendChild(e);
+}
+// Formats dice as "average (NdM + mod)", e.g. 21 (2d10 + 10)
+function dmgPart(dice,mod){
+  var d=dice.match(/^(\d+)\s*d\s*(\d+)\s*(?:([+-])\s*(\d+))?$/i);
+  if(!d)return esc(dice);
+  var n=Number(d[1]),s=Number(d[2]),tot=mod+(d[3]?(d[3]==='-'?-1:1)*Number(d[4]):0);
+  var avg=Math.max(0,Math.floor(n*(s+1)/2+tot));
+  return avg+' ('+n+'d'+s+(tot?' '+(tot>0?'+':'-')+' '+Math.abs(tot):'')+')';
+}
+// Returns {label, value} for an entry, or null if kind and stat are not both chosen
+function entryCalc(e,pb){
+  var k=e.querySelector('.ek'),s=e.querySelector('.es');
+  if(!k||!k.value||!s.value)return null;
+  var m=Math.floor((abil(s.value)-10)/2);
+  if(k.value==='attack'){var b=m+pb;return{label:'Attack bonus',value:(b>=0?'+':'')+b}}
+  return{label:'DC',value:String(8+pb+m)};
+}
+SECS.forEach(function(s){
+  var fs=document.createElement('fieldset');
+  fs.innerHTML='<legend>'+s.title+'</legend>'+(s.intro?'<label style="margin-bottom:8px">Intro text<textarea id="intro-'+s.id+'" placeholder="Leave blank to use the standard legendary action text"></textarea></label>':'')+'<div id="list-'+s.id+'"></div><button type="button" class="ghost">+ '+s.add+'</button>';
+  $('sections').appendChild(fs);
+  fs.querySelector(':scope > button').onclick=function(){addEntry(s);render();$('list-'+s.id).lastChild.querySelector('.en').focus()};
+});
+
+function abil(a){var v=$(a).value;return v===''?10:Number(v)}
+function mod(v){var m=Math.floor((v-10)/2);return(m>=0?'+':'')+m}
+function line(k,v){return v&&v.trim()?'<p><b class="k">'+k+'</b> '+esc(v)+'</p>':''}
+
+function render(){
+  var c=CR[$('cr').value],txt=$('cr').selectedOptions[0].textContent;
+  var cr=txt.indexOf('/')>-1?0:Number(txt);
+  var pb=cr>=1?2+Math.floor((cr-1)/4):2;$('pb').value='+'+pb;
+  // HP = CR x hit die + CON modifier x CR
+  var crv=txt.indexOf('/')>-1?Number(txt.split('/')[0])/Number(txt.split('/')[1]):Number(txt);
+  var die=Number($('hitdie').value.replace('d','')),custom=$('hpcustom').value.trim(),hpv='';
+  if(custom){
+    // Custom HP: a plain number is used as is; dice like 2d6+3 become "average (2d6 + 3)"
+    if(/^\d+$/.test(custom))hpv=String(Math.max(1,Number(custom)));
+    else if(/^\d+\s*d\s*\d+\s*(?:[+-]\s*\d+)?$/i.test(custom))hpv=dmgPart(custom,0);
+    $('hpcustom').setAttribute('aria-invalid',hpv?'false':'true');
+    $('hp').placeholder=hpv?'':'Enter a number or dice like 2d6+3';
+  }else{
+    $('hpcustom').removeAttribute('aria-invalid');
+    $('hp').placeholder='Choose a hit die or enter custom HP';
+    if(die)hpv=String(Math.max(1,Math.floor(crv*die+Math.floor((abil('con')-10)/2)*crv)));
+  }
+  $('hp').value=hpv;
+  var sub=$('size').value;
+  if($('type').value){sub+=' '+$('type').value;if($('subtype').value.trim())sub+=' ('+$('subtype').value.trim()+')'}
+  if($('align').value)sub+=', '+$('align').value;
+  var h='<h2>'+esc($('name').value||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
+  h+=line('Initiative',$('initiative').value)+line('Armor Class',$('ac').value)+line('Hit Points',$('hp').value)+line('Speed',$('speed').value)+'<hr><table><tr>';
+  var ab=['str','dex','con','int','wis','cha'];
+  h+=ab.map(function(a){return'<th>'+a.toUpperCase()+'</th>'}).join('')+'</tr><tr>'+ab.map(function(a){return'<td>'+abil(a)+' ('+mod(abil(a))+')</td>'}).join('')+'</tr></table><hr>';
+  h+=line('Saving Throws',profList('saves',pb,function(v){return v.charAt(0).toUpperCase()+v.slice(1)}))+line('Skills',profList('skills',pb,function(v){return v}))
+    +line('Damage Vulnerabilities',joinList(multiValue('vuln')))+line('Damage Resistances',joinList(multiValue('res')))
+    +line('Damage Immunities',joinList(multiValue('imm')))+line('Condition Immunities',joinList(multiValue('cimm')))
+    +line('Senses',$('senses').value)+line('Languages',$('langs').value);
+  h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP) &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
+  SECS.forEach(function(s){
+    var es=[].slice.call($('list-'+s.id).children).map(function(e){
+      var r=entryCalc(e,pb),span=e.querySelector('.calc'),t=e.querySelector('.et').value;
+      if(span)span.textContent=r?r.label+': '+r.value:'';
+      if(r)t=t.split('[]').join(r.value);
+      var atks=e.querySelectorAll('.atk'),isAtk=atks.length>0&&e.querySelector('.ek').value==='attack';
+      [].forEach.call(atks,function(x){x.hidden=!isAtk});
+      var ta=e.querySelector('.et');
+      if(atks.length)ta.placeholder=isAtk?'Extra effects, e.g. plus 3 (1d6) fire damage. (type [] for the attack bonus)':'Description (type [] to insert the DC or attack bonus)';
+      var html=esc(t);
+      if(isAtk&&r){
+        var ty=e.querySelector('.ea').value,rg=e.querySelector('.er').value.trim();
+        var word=ty.indexOf('melee')===0?'reach':'range';
+        var lbl={'melee-weapon':'Melee Weapon Attack','ranged-weapon':'Ranged Weapon Attack','melee-spell':'Melee Spell Attack','ranged-spell':'Ranged Spell Attack'}[ty];
+        var head='<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
+        var dice=e.querySelector('.ed').value.trim(),dt=e.querySelector('.edt').value,tx=t.trim(),hit='';
+        var sm=Math.floor((abil(e.querySelector('.es').value)-10)/2);
+        if(dice){
+          hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
+          var d2=e.querySelector('.ed2').value.trim(),dt2=e.querySelector('.edt2').value;
+          if(d2)hit+=' plus '+dmgPart(d2,0)+(dt2?' '+dt2:'')+' damage';
+          hit+=tx?(/^[a-z]/.test(tx)?' '+esc(tx):'. '+esc(tx)):'.';
+          html=head+'<i>Hit:</i> '+hit;
+        }else{
+          html=head+(tx?(/^hit:/i.test(tx)?'':'<i>Hit:</i> ')+esc(tx):'');
+        }
+      }
+      var pv=e.querySelector('.pv');
+      if(pv){pv.hidden=!isAtk;pv.innerHTML=isAtk?(r?'<b>'+esc(e.querySelector('.en').value||'Attack')+'.</b> '+html:'Choose a stat to calculate the attack bonus.'):''}
+      return[e.querySelector('.en').value,html]}).filter(function(x){return x[0]||x[1]});
+    if(!es.length)return;
+    h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
+    if(s.intro){var it=$('intro-'+s.id).value.trim()||LEGENDARY_INTRO;h+='<p class="intro">'+esc(it)+'</p>'}
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x[0])+(x[0]?'.':'')+'</b> '+x[1]+'</p>'}).join('');
+  });
+  $('sb').innerHTML=h;
+}
+function copyText(){
+  var t=$('sb').innerText;
+  try{navigator.clipboard.writeText(t)}catch(e){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
+}
+function downloadJpeg(){
+  var btn=$('imgBtn'),label=btn.textContent;
+  if(!window.html2canvas){alert('The image library did not load. Check your internet connection and reload.');return}
+  var name=fileBase()+'-stat-block.jpg';
+  // Ask for the results folder first, while the click still counts as a user action
+  getResultsDir().then(function(dir){
+    btn.disabled=true;btn.textContent='Creating image...';
+    return html2canvas($('sb'),{scale:3,backgroundColor:'#fdf1dc'}).then(function(canvas){
+      return new Promise(function(res){canvas.toBlob(res,'image/jpeg',0.95)});
+    }).then(function(blob){return saveBlob(dir,blob,name)});
+  }).catch(function(e){if(e&&e.name!=='AbortError')alert('Could not create the image: '+e.message)})
+  .then(function(){btn.disabled=false;btn.textContent=label});
+}
+
+// ---- Saving exports into the "results" folder next to "src" ----
+// Uses the File System Access API (Chrome / Edge). The folder is picked once and remembered.
+// Other browsers fall back to a normal download.
+var FS_OK=!!window.showDirectoryPicker;
+function fileBase(){return($('name').value||'monster').trim().replace(/[^\w-]+/g,'-').toLowerCase()}
+function idb(mode,fn){
+  return new Promise(function(res,rej){
+    var rq=indexedDB.open('encounter-creator',1);
+    rq.onupgradeneeded=function(){rq.result.createObjectStore('kv')};
+    rq.onerror=function(){rej(rq.error)};
+    rq.onsuccess=function(){var tx=rq.result.transaction('kv',mode),r=fn(tx.objectStore('kv'));tx.oncomplete=function(){res(r&&r.result)};tx.onerror=function(){rej(tx.error)}};
+  });
+}
+function loadDirHandle(){return idb('readonly',function(st){return st.get('resultsDir')}).catch(function(){return null})}
+function storeDirHandle(h){return idb('readwrite',function(st){st.put(h,'resultsDir')}).catch(function(){})}
+function pickResultsDir(){
+  return showDirectoryPicker({id:'encounter-results',mode:'readwrite',startIn:'documents'}).then(function(h){
+    // Picking the creator's main folder also works: we use/create its "results" subfolder
+    if(h.name.toLowerCase()==='results')return h;
+    return h.getDirectoryHandle('results',{create:true});
+  }).then(function(h){return storeDirHandle(h).then(function(){showDir(h);return h})});
+}
+// Resolves to a folder handle, or null when the browser can only download
+function getResultsDir(){
+  if(!FS_OK)return Promise.resolve(null);
+  return loadDirHandle().then(function(h){
+    if(!h)return pickResultsDir();
+    return h.queryPermission({mode:'readwrite'}).then(function(p){
+      return p==='granted'?p:h.requestPermission({mode:'readwrite'});
+    }).then(function(p){return p==='granted'?h:pickResultsDir()});
+  });
+}
+function saveBlob(dir,blob,name){
+  if(!dir){
+    var url=URL.createObjectURL(blob),a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},1000);
+    return Promise.resolve();
+  }
+  return dir.getFileHandle(name,{create:true}).then(function(fh){return fh.createWritable()})
+    .then(function(w){return w.write(blob).then(function(){return w.close()})})
+    .then(function(){status('Saved '+name+' to '+dir.name+'/')});
+}
+var stTimer;
+function status(t){var el=$('saveStatus');if(!el)return;el.textContent=t;clearTimeout(stTimer);stTimer=setTimeout(function(){showDir()},4000)}
+function showDir(h){
+  var el=$('saveStatus');if(!el)return;
+  if(!FS_OK){el.textContent='Exports go to your Downloads folder (use Chrome or Edge to save into results/).';return}
+  (h?Promise.resolve(h):loadDirHandle()).then(function(d){el.textContent=d?'Saving to: '+d.name+'/':'Exports: you will be asked once to pick the results folder.'});
+}
+function changeResultsDir(){if(FS_OK)pickResultsDir().catch(function(){})}
+function importClick(){
+  if(!window.showOpenFilePicker){$('jsonFile').click();return}
+  loadDirHandle().then(function(d){
+    var o={types:[{description:'Stat block JSON',accept:{'application/json':['.json']}}]};
+    if(d)o.startIn=d;
+    return showOpenFilePicker(o);
+  }).then(function(hs){return hs[0].getFile()}).then(function(f){return f.text()})
+  .then(function(t){importJSONData(JSON.parse(t.replace(/^﻿/,'')));status('Stat block imported.')})
+  .catch(function(e){if(e&&e.name!=='AbortError')alert('Import failed: '+e.message)});
+}
+
+function collectJSON(){
+ var obj={format:"EncounterCreatorStatBlock",version:1,basic:{name:$('name').value,size:$('size').value,type:$('type').value,subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value},abilities:{},details:{saves:[],skills:[],vulnerabilities:multiValue('vuln'),resistances:multiValue('res'),immunities:multiValue('imm'),conditionImmunities:multiValue('cimm'),senses:$('senses').value,languages:$('langs').value,cr:$('cr').value},sections:{}};
+ ABS.forEach(function(a){obj.abilities[a]=$(a).value});
+ obj.details.saves=[].slice.call($('saves').querySelectorAll('input:checked')).map(function(x){return x.value});
+ obj.details.skills=[].slice.call($('skills').querySelectorAll('input:checked')).map(function(x){return x.value});
+ SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,description:e.querySelector('.et').value};})}});
+ return obj;
+}
+function exportJSON(){
+  var blob=new Blob([JSON.stringify(collectJSON(),null,2)],{type:'application/json'}),name=fileBase()+'.json';
+  getResultsDir().then(function(dir){return saveBlob(dir,blob,name)})
+  .catch(function(e){if(e&&e.name!=='AbortError')alert('Export failed: '+e.message)});
+}
+function setChecks(id,values){$(id).querySelectorAll('input[type=checkbox]').forEach(function(i){i.checked=values.indexOf(i.value)>=0});}
+function setMultiChecks(id,values){setChecks(id,values);var sum=$(id).querySelector('summary');sum.textContent=values.length?values.join(', '):'None';sum.className=values.length?'':'empty';}
+function setVal(id,v){var el=$(id);if(!el||v==null)return;v=String(v);if(el.tagName==='SELECT'){var o=[].filter.call(el.options,function(o){return(o.value||o.textContent).toLowerCase()===v.toLowerCase()})[0];el.value=o?(o.value||o.textContent):'';}else el.value=v;}
+function importJSONData(obj){
+ if(!obj||obj.format!=="EncounterCreatorStatBlock"||!obj.basic||!obj.abilities||!obj.details||!obj.sections)throw new Error('Unrecognized JSON stat block format.');
+ var b=obj.basic;['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});setVal('align',b.alignment);
+ ABS.forEach(function(a){if(obj.abilities[a]!=null)$(a).value=obj.abilities[a]});
+ if(obj.details.cr!=null&&CR[obj.details.cr])$('cr').value=obj.details.cr;
+ setChecks('saves',obj.details.saves||[]);setChecks('skills',obj.details.skills||[]);
+ setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
+ if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
+ SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';}});});render();
+}
+$('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{importJSONData(JSON.parse(String(r.result).replace(/^\uFEFF/,'')));alert('Stat block imported.');}catch(e){alert('Import failed: '+e.message)}};r.readAsText(f);ev.target.value='';});
+
+$('f').addEventListener('input',render);
+$('f').addEventListener('change',render);
+render();
+showDir();
