@@ -2,7 +2,7 @@
 import { firebaseConfig } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, getDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const box = $('cloud');
@@ -54,10 +54,14 @@ function renderList() {
     del.onclick = async () => {
       if (!confirm('Delete "' + (m.name || 'Unnamed') + '" from the cloud? This cannot be undone.')) return;
       await deleteDoc(doc(db, 'users', user.uid, 'monsters', m.id));
+      if (m.shareId) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
       if (currentId === m.id) setCurrent(null);
       msg('Deleted.');
     };
-    li.append(open, del);
+    const sh = document.createElement('button');
+    sh.type = 'button'; sh.className = 'ghost del'; sh.textContent = 'Share';
+    sh.onclick = () => share(m).catch(e => alert('Sharing failed: ' + e.message));
+    li.append(open, sh, del);
     list.appendChild(li);
   }
 }
@@ -69,8 +73,16 @@ async function save(asNew) {
   const data = collectJSON();
   const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), data, updated: serverTimestamp() };
   const col = collection(db, 'users', user.uid, 'monsters');
-  if (currentId && !asNew) { await setDoc(doc(col, currentId), rec); }
+  const existing = monsters.find(m => m.id === currentId);
+  if (currentId && !asNew) {
+    if (existing?.shareId) {
+      rec.shareId = existing.shareId;
+      await setDoc(doc(db, 'shared', existing.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
+    }
+    await setDoc(doc(col, currentId), rec);
+  }
   else { const r = await addDoc(col, rec); currentId = r.id; }
+  sharedName = null;
   setCurrent(currentId, rec.name); renderList();
   msg('Saved ' + rec.name + ' to the cloud.');
 }
@@ -96,6 +108,38 @@ async function bulkImport(files) {
   }
   msg('Uploaded ' + ok + ' monster(s).' + (bad.length ? ' Skipped: ' + bad.join(', ') : ''));
 }
+
+// ---- Share links ----
+// A shared copy lives in shared/{shareId}; anyone with the link can read it (IDs are random, not listable).
+// Saving the monster again updates the shared copy, so the link always shows the latest version.
+function shareUrl(id) { return location.origin + location.pathname + '?share=' + id; }
+async function share(m) {
+  const shareId = m.shareId || doc(collection(db, 'shared')).id;
+  await setDoc(doc(db, 'shared', shareId), { owner: user.uid, name: m.name || 'Unnamed', cr: m.cr || '?', data: m.data, updated: serverTimestamp() });
+  if (!m.shareId) await setDoc(doc(db, 'users', user.uid, 'monsters', m.id), { shareId }, { merge: true });
+  const url = shareUrl(shareId);
+  if (navigator.share && matchMedia('(pointer:coarse)').matches) {
+    try { await navigator.share({ title: m.name || 'Monster', text: 'Stat block: ' + (m.name || 'Monster'), url }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); msg('Link copied: ' + url); }
+  catch (e) { prompt('Copy this link:', url); }
+}
+async function openShared(id) {
+  try {
+    const snap = await getDoc(doc(db, 'shared', id));
+    if (!snap.exists()) { msg('This shared monster no longer exists.'); return; }
+    const m = snap.data();
+    importJSONData(m.data);
+    setCurrent(null);
+    sharedName = m.name || 'monster';
+    msg('Shared monster loaded: ' + sharedName + '. Log in and click "Save to cloud" to keep it in your list.');
+  } catch (e) { msg('Could not open shared monster: ' + e.message); }
+  history.replaceState(null, '', location.pathname);
+}
+let sharedName = null;
+const shareParam = new URLSearchParams(location.search).get('share');
+if (shareParam) openShared(shareParam);
 
 $('cloudLogin').onclick = async () => {
   const p = new GoogleAuthProvider();
@@ -123,7 +167,7 @@ onAuthStateChanged(auth, u => {
   monsters = [];
   if (!u) { msg('Log in to see your monsters on every device.'); renderList(); return; }
   $('cloudUser').textContent = u.displayName || u.email;
-  msg('');
+  msg(sharedName && !currentId ? 'Shared monster "' + sharedName + '" is open. Click "Save to cloud" to keep it.' : '');
   setCurrent(currentId);
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
