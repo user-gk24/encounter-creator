@@ -3,7 +3,7 @@
 (function () {
   var $ = function (i) { return document.getElementById(i); };
   var KEY = 'ec-viewer', CKEY = 'ec-viewer-cols';
-  var grid = $('vGrid'), empty = $('vEmpty'), search = $('vSearch'), pick = $('vPick');
+  var grid = $('vGrid'), empty = $('vEmpty'), search = $('vSearch');
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var items = [];
@@ -55,38 +55,89 @@
       tools.appendChild(btn('✕', 'Remove from viewer', function () { remove(i); }));
       var sb = document.createElement('div'); sb.className = 'sb';
       try { sb.innerHTML = statblockParts(it.data).html; } catch (e) { sb.textContent = 'Could not show this stat block.'; }
-      card.appendChild(tools); card.appendChild(sb); grid.appendChild(card);
+      card.appendChild(tools); card.appendChild(sb);
+      // Size: drag the corner handle; double-click it to reset
+      applySize(card, sb, it);
+      var hd = document.createElement('div'); hd.className = 'vresize';
+      hd.title = 'Drag to change width and height – double-click to reset';
+      hd.setAttribute('aria-label', 'Resize stat block');
+      hd.addEventListener('pointerdown', function (e) { startResize(e, hd, card, sb, it); });
+      hd.addEventListener('dblclick', function () { delete it.w; delete it.h; persist(); applySize(card, sb, it); updReset(); });
+      card.appendChild(hd);
+      grid.appendChild(card);
     });
+    if (typeof drawList === 'function' && list) drawList();
+    updReset();
   }
 
-  // ---- Picker: add saved monsters ----
-  function cloudList() { return window.ECCloud ? window.ECCloud.list() : []; }
-  function drawPick() {
-    var f = search.value.trim().toLowerCase();
-    pick.innerHTML = '';
-    if (!window.ECCloud || !window.ECCloud.loggedIn()) {
-      pick.innerHTML = '<li class="empty">Log in on the Builder tab to add your saved monsters – or use “Open JSON files”.</li>'; return;
-    }
-    var list = cloudList().filter(function (m) { return !f || (m.name || '').toLowerCase().indexOf(f) > -1; });
-    if (!list.length) { pick.innerHTML = '<li class="empty">' + (cloudList().length ? 'No match.' : 'No saved monsters yet.') + '</li>'; return; }
-    list.forEach(function (m) {
-      var li = document.createElement('li');
-      var inView = items.some(function (x) { return x.src === 'cloud' && x.id === m.id; });
-      var b = document.createElement('button'); b.type = 'button';
-      b.innerHTML = '<b></b> <span></span>';
-      b.querySelector('b').textContent = m.name || 'Unnamed';
-      b.querySelector('span').textContent = 'CR ' + (m.cr || '?') + (inView ? ' · shown' : '');
-      b.onmousedown = function (e) { e.preventDefault(); };   // keep focus in the search box
-      b.onclick = function () { add({ src: 'cloud', id: m.id, name: m.name, data: m.data }); drawPick(); };
-      li.appendChild(b); pick.appendChild(li);
-    });
+  // ---- Card size (width / height) ----
+  function applySize(card, sb, it) {
+    card.style.width = it.w ? it.w + 'px' : '';
+    sb.style.height = it.h ? it.h + 'px' : '';
+    card.classList.toggle('sized', !!(it.w || it.h));
   }
-  search.addEventListener('focus', function () { drawPick(); pick.hidden = false; });
-  search.addEventListener('input', drawPick);
-  search.addEventListener('blur', function () { setTimeout(function () { pick.hidden = true; }, 150); });
+  function startResize(e, hd, card, sb, it) {
+    e.preventDefault(); hd.setPointerCapture(e.pointerId);
+    var x0 = e.clientX, y0 = e.clientY, w0 = card.offsetWidth, h0 = sb.offsetHeight;
+    var maxW = grid.clientWidth;
+    document.body.classList.add('resizing');
+    function mv(ev) {
+      it.w = Math.round(Math.min(maxW, Math.max(240, w0 + ev.clientX - x0)));
+      it.h = Math.round(Math.max(120, h0 + ev.clientY - y0));
+      applySize(card, sb, it);
+    }
+    function up() {
+      hd.removeEventListener('pointermove', mv); hd.removeEventListener('pointerup', up);
+      document.body.classList.remove('resizing'); persist(); updReset();
+    }
+    hd.addEventListener('pointermove', mv); hd.addEventListener('pointerup', up);
+  }
+  function updReset() { $('vResetSizes').hidden = !items.some(function (x) { return x.w || x.h; }); }
+  $('vResetSizes').onclick = function () { items.forEach(function (x) { delete x.w; delete x.h; }); persist(); draw(); };
+
+  // ---- List of saved monsters (same style as in the builder) ----
+  var list = $('vList'), lwrap = $('vListWrap'), ltog = $('vListToggle');
+  var collapsed = lsGet('ec-vlist-collapsed') === '1';
+  function cloudList() { return window.ECCloud ? window.ECCloud.list() : []; }
+  function drawList() {
+    var f = search.value.trim().toLowerCase(), all = cloudList();
+    list.innerHTML = '';
+    if (!window.ECCloud || !window.ECCloud.loggedIn()) {
+      list.innerHTML = '<li class="empty">Log in on the Builder tab to see your saved monsters – or use “Open JSON files”.</li>';
+    } else {
+      var shown = all.filter(function (m) { return !f || (m.name || '').toLowerCase().indexOf(f) > -1; });
+      if (!shown.length) list.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No monsters saved yet.') + '</li>';
+      shown.forEach(function (m) {
+        var inView = items.some(function (x) { return x.src === 'cloud' && x.id === m.id; });
+        var li = document.createElement('li'); if (inView) li.className = 'active';
+        var open = document.createElement('button'); open.type = 'button'; open.className = 'open';
+        open.innerHTML = '<b></b> <span></span>';
+        open.querySelector('b').textContent = m.name || 'Unnamed';
+        open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
+        open.title = inView ? 'Show it in the viewer' : 'Add to the viewer';
+        open.onclick = function () {
+          if (inView) { var ex = items.filter(function (x) { return x.src === 'cloud' && x.id === m.id; })[0]; flash(ex.key); }
+          else add({ src: 'cloud', id: m.id, name: m.name, data: m.data });
+        };
+        var tg = document.createElement('button'); tg.type = 'button'; tg.className = 'ghost del';
+        tg.textContent = inView ? 'Remove' : 'Add';
+        tg.onclick = function () {
+          if (inView) { items = items.filter(function (x) { return !(x.src === 'cloud' && x.id === m.id); }); persist(); draw(); }
+          else add({ src: 'cloud', id: m.id, name: m.name, data: m.data });
+        };
+        li.appendChild(open); li.appendChild(tg); list.appendChild(li);
+      });
+    }
+    var n = all.length;
+    lwrap.hidden = collapsed;
+    ltog.textContent = (collapsed ? 'Show list' : 'Hide list') + (n ? ' (' + n + ')' : '') + (collapsed ? ' ▾' : ' ▴');
+    ltog.setAttribute('aria-expanded', String(!collapsed));
+  }
+  ltog.onclick = function () { collapsed = !collapsed; lsSet('ec-vlist-collapsed', collapsed ? '1' : '0'); drawList(); };
+  search.addEventListener('input', drawList);
   search.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { search.blur(); }
-    if (e.key === 'Enter') { var first = pick.querySelector('button'); if (first) first.click(); }
+    if (e.key === 'Enter') { var first = list.querySelector('li:not(.active) .open') || list.querySelector('.open'); if (first) first.click(); }
+    if (e.key === 'Escape') { search.value = ''; drawList(); }
   });
 
   // Saved monsters update live in the viewer
@@ -98,9 +149,9 @@
         var m = list.filter(function (x) { return x.id === it.id; })[0];
         if (m && JSON.stringify(m.data) !== JSON.stringify(it.data)) { it.data = m.data; it.name = m.name; changed = true; }
       });
-      if (changed) { persist(); draw(); }
-      if (!pick.hidden) drawPick();
+      if (changed) { persist(); draw(); } else drawList();
     });
+    drawList();
   }
   if (window.ECCloud) hookCloud(); else window.addEventListener('ec-cloud-ready', hookCloud, { once: true });
 

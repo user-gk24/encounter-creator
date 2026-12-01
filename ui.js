@@ -48,13 +48,13 @@
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
   function openDrawer() {
-    drawer.classList.add('open'); back.hidden = false;
+    drawer.classList.add('open'); back.hidden = false; body.classList.add('menu-open');
     drawer.setAttribute('aria-hidden', 'false'); menuBtn.setAttribute('aria-expanded', 'true');
     var a = drawer.querySelector('.navitem.active') || drawer.querySelector('.navitem'); if (a) a.focus();
   }
   function closeDrawer() {
     if (!drawer.classList.contains('open')) return;
-    drawer.classList.remove('open'); back.hidden = true;
+    drawer.classList.remove('open'); back.hidden = true; body.classList.remove('menu-open');
     drawer.setAttribute('aria-hidden', 'true'); menuBtn.setAttribute('aria-expanded', 'false');
   }
   menuBtn.onclick = function () { drawer.classList.contains('open') ? closeDrawer() : openDrawer(); };

@@ -12,7 +12,7 @@
 <div class="ttl"><h1>Monster Stat Block Builder</h1><p id="tabHint">Fill in the form and the stat block updates as you type.</p></div></header>
 <div id="drawerBack" class="drawer-back" hidden></div>
 <nav id="drawer" class="drawer" aria-label="Main menu" aria-hidden="true">
-<div class="dhead">Menu<button type="button" id="drawerClose" class="link" aria-label="Close menu">✕</button></div>
+<div class="dhead"><button type="button" id="drawerClose" class="menubtn mclose" aria-label="Close menu">✕</button><div class="dtitle">Monster Stat Block Builder</div></div>
 <button type="button" class="navitem" data-tab="builder">Builder</button>
 <button type="button" class="navitem" data-tab="viewer">Viewer</button>
 <button type="button" class="navitem admin-only" data-tab="friends">Friends <span id="navReq" class="navbadge"></span></button>
@@ -81,11 +81,18 @@
 <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Resize split screen" tabindex="0" hidden></div>
 <section id="view-viewer" class="pane" aria-label="Viewer" hidden>
 <div class="viewer">
+<section class="cloud vlist" aria-label="My monsters">
+<div class="crow"><b>My monsters</b><button type="button" class="link vltoggle" id="vListToggle" aria-controls="vListWrap">Hide list ▴</button></div>
+<div id="vListWrap">
+<input id="vSearch" placeholder="Search monsters..." aria-label="Search monsters" autocomplete="off">
+<ul id="vList"></ul>
+</div>
+</section>
 <div class="vbar">
-<div class="vpick"><input id="vSearch" placeholder="+ Add from my monsters…" aria-label="Add a saved monster to the viewer" autocomplete="off"><ul id="vPick" class="vpicklist" hidden></ul></div>
 <button type="button" class="ghost" id="vAddCurrent">+ Current builder monster</button>
 <button type="button" class="ghost" id="vAddFiles">+ Open JSON files…</button><input type="file" id="vFiles" accept=".json,application/json" multiple hidden>
 <label class="vcols">Columns <select id="vCols"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+<button type="button" class="ghost" id="vResetSizes" hidden>Reset sizes</button>
 <button type="button" class="ghost" id="vPrint">Print</button>
 <button type="button" class="ghost" id="vClear">Clear all</button>
 </div>
