@@ -99,3 +99,5 @@ input[aria-invalid="true"]{border-color:#c0392b}
 @media print{.cloud{display:none}}
 
 .entry .row.adj input{font-size:.85rem}
+.entry .top .eu{flex:0 1 210px;min-width:0;background:var(--panel)}
+.entry .row input[hidden],.entry .row select[hidden]{display:none}
