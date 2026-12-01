@@ -229,14 +229,29 @@ $('cloudBulkFile').onchange = e => { const fs = [...e.target.files]; e.target.va
 box.addEventListener('input', e => e.stopPropagation());
 box.addEventListener('change', e => e.stopPropagation());
 
+// ---- Daily re-login: sign out 24 h after the last Google sign-in ----
+const SESSION_MS = 24 * 60 * 60 * 1000;
+let expiredNotice = false;
+function sessionExpired(u) {
+  const t = Date.parse(u?.metadata?.lastSignInTime || '');
+  return !!t && Date.now() - t > SESSION_MS;
+}
+function checkSession() {
+  if (user && sessionExpired(user)) { expiredNotice = true; signOut(auth); }
+}
+setInterval(checkSession, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSession(); });
+
 onAuthStateChanged(auth, u => {
+  if (u && sessionExpired(u)) { expiredNotice = true; signOut(auth); return; }
   user = u;
   box.classList.toggle('in', !!u);
   if (unsub) { unsub(); unsub = null; }
   extraUnsubs.forEach(f => f()); extraUnsubs = [];
   $('adminBox').hidden = true; setFriend(false);
   monsters = [];
-  if (!u) { msg('Log in to see your monsters on every device.'); renderList(); return; }
+  if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
+  expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
   msg(sharedName && !currentId ? 'Shared monster "' + sharedName + '" is open. Click "Save to cloud" to keep it.' : '');
   setCurrent(currentId);
