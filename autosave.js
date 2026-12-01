@@ -108,11 +108,11 @@
   };
 
   // ---- Switch in the header ----
-  var head = document.querySelector('header');
+  var head = document.getElementById('settingsSlot') || document.querySelector('header');
   var sw = document.createElement('label');
   sw.className = 'autosw';
   sw.title = 'Keeps a draft in this browser (crash protection). When you switch monsters, the current one is saved to the cloud (friends) or exported as a JSON file.';
-  sw.innerHTML = '<input type="checkbox" id="autoSave"> Auto-save <span class="hint">(crash protection + save when switching monsters)</span>';
+  sw.innerHTML = '<input type="checkbox" id="autoSave"> Auto-save <span class="hint">crash protection + save when switching monsters</span>';
   head.appendChild(sw);
   var cb = sw.querySelector('input');
   cb.checked = enabled;

@@ -164,65 +164,147 @@ function abil(a){var v=$(a).value;return v===''?10:Number(v)}
 function mod(v){var m=Math.floor((v-10)/2);return(m>=0?'+':'')+m}
 function line(k,v){return v&&v.trim()?'<p><b class="k">'+k+'</b> '+esc(v)+'</p>':''}
 
-function render(){
-  var c=CR[$('cr').value],txt=$('cr').selectedOptions[0].textContent;
-  var cr=txt.indexOf('/')>-1?0:Number(txt);
-  var pb=cr>=1?2+Math.floor((cr-1)/4):2;$('pb').value='+'+pb;
-  // HP = CR x hit die + CON modifier x CR
+// ---- Pure stat block renderer: builds the stat block HTML from JSON data ----
+// Used by the builder preview and by the viewer (several stat blocks at once).
+function sbVal(v){return v==null?'':String(v)}
+function sbAbil(data,a){var v=sbVal(data.abilities&&data.abilities[a]);return v===''?10:Number(v)}
+function sbCR(data){var i=Number(sbVal(data.details&&data.details.cr)||0);return CR[i]?i:0}
+function sbPB(data){var txt=CR[sbCR(data)][0],cr=txt.indexOf('/')>-1?0:Number(txt);return cr>=1?2+Math.floor((cr-1)/4):2}
+// Returns {value, invalid} for the Hit Points line
+function sbHP(data){
+  var b=data.basic||{},txt=CR[sbCR(data)][0];
   var crv=txt.indexOf('/')>-1?Number(txt.split('/')[0])/Number(txt.split('/')[1]):Number(txt);
-  var die=Number($('hitdie').value.replace('d','')),custom=$('hpcustom').value.trim(),hpv='';
+  var die=Number(sbVal(b.hitdie).replace('d','')),custom=sbVal(b.hpcustom).trim(),hpv='';
   if(custom){
-    // Custom HP: a plain number is used as is; dice like 2d6+3 become "average (2d6 + 3)"
     if(/^\d+$/.test(custom))hpv=String(Math.max(1,Number(custom)));
     else if(/^\d+\s*d\s*\d+\s*(?:[+-]\s*\d+)?$/i.test(custom))hpv=dmgPart(custom,0);
-    $('hpcustom').setAttribute('aria-invalid',hpv?'false':'true');
-    $('hp').placeholder=hpv?'':'Enter a number or dice like 2d6+3';
+    return{value:hpv,custom:true,invalid:!hpv};
+  }
+  if(die)hpv=String(Math.max(1,Math.floor(crv*die+Math.floor((sbAbil(data,'con')-10)/2)*crv)));
+  return{value:hpv,custom:false,invalid:false};
+}
+function sbOrdered(vals,opts){vals=vals||[];return opts.filter(function(o){return vals.indexOf(o)>-1})}
+function sbEntryCalc(x,pb,data){
+  var k=sbVal(x.kind);
+  if(!k)return null;
+  var atk=k==='attack',label=atk?'Attack bonus':'DC';
+  var fmt=function(n){return atk?(n>=0?'+':'')+n:String(n)};
+  var ov=sbVal(x.custom).trim();
+  if(ov){
+    var num=ov.replace(/^DC\s*/i,'');
+    if(/^[+-]?\d+$/.test(num))ov=fmt(Number(num));
+    return{label:label,value:ov,note:'custom'};
+  }
+  var st=sbVal(x.stat);
+  if(!st)return null;
+  var m=Math.floor((sbAbil(data,st)-10)/2);
+  var bs=sbVal(x.bonus),bonus=bs!==''?Math.trunc(Number(bs))||0:0;
+  var base=atk?m+pb:8+pb+m;
+  return{label:label,value:fmt(base+bonus),note:bonus?'calc '+fmt(base)+', bonus '+(bonus>0?'+':'')+bonus:''};
+}
+function sbSaveHtml(sv,r,extra){
+  var q=function(k){return sbVal(sv[k]).trim()},num=function(k){return Number(q(k))||0};
+  var who=sv.target==null?'area':q('target'),tgt='';
+  if(who==='area'){
+    var sh=sv.shape==null?'Cone':q('shape'),a=num('size'),b=num('size2'),o=num('origin');
+    var f=function(n){return n?n+'-foot':'?-foot'};
+    tgt='each creature in a '+({Line:f(a)+'-long, '+f(b)+'-wide Line',Cylinder:f(a)+'-radius, '+f(b)+'-high Cylinder',Sphere:f(a)+'-radius Sphere',Emanation:f(a)+' Emanation originating from itself'}[sh]||f(a)+' '+sh);
+    if(o&&sh!=='Emanation'&&sh!=='Line'&&sh!=='Cone')tgt+=' centered on a point within '+o+' feet';
+  }else{
+    var n=who==='multi'?Math.max(2,num('count')||2):1,rg=num('range');
+    tgt=(n===1?'one creature':'up to '+(NUMW[n]||n)+' creatures')+(rg?' within '+rg+' feet':'');
+  }
+  var h='<i>'+esc(q('ability'))+' Saving Throw:</i> DC '+(r?esc(r.value):'—')+', '+esc(tgt)+'.';
+  var fd=q('failDamage'),ft=q('failDamageType'),fx=q('failText'),fail='';
+  if(fd)fail=dmgPart(fd,0)+(ft?' '+cap(ft):'')+' damage';
+  if(fx)fail=fail?fail+(/^[a-z]/.test(fx)?' ':'. ')+esc(fx):esc(cap(fx));
+  if(fail)h+=' <i>Failure:</i> '+sentence(fail);
+  var su=q('success'),sx=q('successText');
+  if(su==='custom'&&sx)h+=' <i>Success:</i> '+esc(sentence(cap(sx)));
+  else if(su==='half'||(su===''&&fd))h+=' <i>Success:</i> Half damage.';
+  if(extra.trim())h+=' '+esc(extra.trim());
+  return h;
+}
+// One entry -> {name, html, r, isAtk, built}
+function sbEntry(x,secId,pb,data){
+  var calc=secId!=='traits',r=calc?sbEntryCalc(x,pb,data):null,t=sbVal(x.description);
+  if(r)t=t.split('[]').join(r.value);
+  var kind=sbVal(x.kind),isAtk=calc&&kind==='attack',isSave=calc&&kind==='save',built=false;
+  var html=esc(t);
+  if(isAtk&&r){
+    var ty=sbVal(x.attackType)||'melee-weapon',rg=sbVal(x.range).trim();
+    var word=ty.indexOf('melee')===0?'reach':'range';
+    var lbl={'melee-weapon':'Melee Weapon Attack','ranged-weapon':'Ranged Weapon Attack','melee-spell':'Melee Spell Attack','ranged-spell':'Ranged Spell Attack'}[ty];
+    var head='<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
+    var dice=sbVal(x.damage).trim(),dt=sbVal(x.damageType),tx=t.trim(),hit='';
+    var stv=sbVal(x.stat),sm=stv?Math.floor((sbAbil(data,stv)-10)/2):0;
+    if(dice){
+      hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
+      var d2=sbVal(x.extraDamage).trim(),dt2=sbVal(x.extraDamageType);
+      if(d2)hit+=' plus '+dmgPart(d2,0)+(dt2?' '+dt2:'')+' damage';
+      hit+=tx?(/^[a-z]/.test(tx)?' '+esc(tx):'. '+esc(tx)):'.';
+      html=head+'<i>Hit:</i> '+hit;
+    }else{
+      html=head+(tx?(/^hit:/i.test(tx)?'':'<i>Hit:</i> ')+esc(tx):'');
+    }
+  }
+  if(isSave&&x.save&&sbVal(x.save.ability)){html=sbSaveHtml(x.save,r,t);built=true}
+  var nm=sbVal(x.name),uv=calc?sbVal(x.usage).trim():'';
+  if(uv)nm=(nm||'Unnamed')+' ('+uv+')';
+  return{name:nm,html:html,r:r,isAtk:isAtk,built:built};
+}
+// Whole stat block -> {html, pb, hp, entries:{sectionId:[entry info in order]}}
+function statblockParts(data){
+  var b=data.basic||{},d=data.details||{},secs=data.sections||{};
+  var pb=sbPB(data),c=CR[sbCR(data)],hp=sbHP(data);
+  var sub=sbVal(b.size);
+  if(sbVal(b.type)){sub+=' '+b.type;if(sbVal(b.subtype).trim())sub+=' ('+sbVal(b.subtype).trim()+')'}
+  if(sbVal(b.alignment))sub+=', '+b.alignment;
+  var h='<h2>'+esc(sbVal(b.name)||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
+  h+=line('Initiative',sbVal(b.initiative))+line('Armor Class',sbVal(b.ac))+line('Hit Points',hp.value)+line('Speed',sbVal(b.speed))+'<hr><table><tr>';
+  h+=ABS.map(function(a){return'<th>'+a.toUpperCase()+'</th>'}).join('')+'</tr><tr>'+ABS.map(function(a){return'<td>'+sbAbil(data,a)+' ('+mod(sbAbil(data,a))+')</td>'}).join('')+'</tr></table><hr>';
+  var sgn=function(m){return(m>=0?'+':'')+m};
+  var saves=sbOrdered(d.saves,ABS).map(function(a){return a.charAt(0).toUpperCase()+a.slice(1)+' '+sgn(Math.floor((sbAbil(data,a)-10)/2)+pb)}).join(', ');
+  var skills=SKILLS.filter(function(k){return(d.skills||[]).indexOf(k[0])>-1}).map(function(k){return k[0]+' '+sgn(Math.floor((sbAbil(data,k[1])-10)/2)+pb)}).join(', ');
+  h+=line('Saving Throws',saves)+line('Skills',skills)
+    +line('Damage Vulnerabilities',joinList(sbOrdered(d.vulnerabilities,DMG)))+line('Damage Resistances',joinList(sbOrdered(d.resistances,DMG.concat(DMG_SPECIAL))))
+    +line('Damage Immunities',joinList(sbOrdered(d.immunities,DMG.concat(DMG_SPECIAL))))+line('Condition Immunities',joinList(sbOrdered(d.conditionImmunities,CONDS)))
+    +line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
+  h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP) &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
+  var entries={};
+  SECS.forEach(function(s){
+    var sec=secs[s.id]||{},list=(sec.entries||[]).map(function(x){return sbEntry(x||{},s.id,pb,data)});
+    entries[s.id]=list;
+    var es=list.filter(function(x){return x.name||x.html});
+    if(!es.length)return;
+    h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
+    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO;h+='<p class="intro">'+esc(it)+'</p>'}
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'}).join('');
+  });
+  return{html:h,pb:pb,hp:hp,entries:entries};
+}
+
+function render(){
+  var data=collectJSON(),P=statblockParts(data);
+  $('pb').value='+'+P.pb;
+  if(P.hp.custom){
+    $('hpcustom').setAttribute('aria-invalid',P.hp.invalid?'true':'false');
+    $('hp').placeholder=P.hp.value?'':'Enter a number or dice like 2d6+3';
   }else{
     $('hpcustom').removeAttribute('aria-invalid');
     $('hp').placeholder='Choose a hit die or enter custom HP';
-    if(die)hpv=String(Math.max(1,Math.floor(crv*die+Math.floor((abil('con')-10)/2)*crv)));
   }
-  $('hp').value=hpv;
-  var sub=$('size').value;
-  if($('type').value){sub+=' '+$('type').value;if($('subtype').value.trim())sub+=' ('+$('subtype').value.trim()+')'}
-  if($('align').value)sub+=', '+$('align').value;
-  var h='<h2>'+esc($('name').value||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
-  h+=line('Initiative',$('initiative').value)+line('Armor Class',$('ac').value)+line('Hit Points',$('hp').value)+line('Speed',$('speed').value)+'<hr><table><tr>';
-  var ab=['str','dex','con','int','wis','cha'];
-  h+=ab.map(function(a){return'<th>'+a.toUpperCase()+'</th>'}).join('')+'</tr><tr>'+ab.map(function(a){return'<td>'+abil(a)+' ('+mod(abil(a))+')</td>'}).join('')+'</tr></table><hr>';
-  h+=line('Saving Throws',profList('saves',pb,function(v){return v.charAt(0).toUpperCase()+v.slice(1)}))+line('Skills',profList('skills',pb,function(v){return v}))
-    +line('Damage Vulnerabilities',joinList(multiValue('vuln')))+line('Damage Resistances',joinList(multiValue('res')))
-    +line('Damage Immunities',joinList(multiValue('imm')))+line('Condition Immunities',joinList(multiValue('cimm')))
-    +line('Senses',$('senses').value)+line('Languages',$('langs').value);
-  h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP) &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
+  $('hp').value=P.hp.value;
+  // Form side effects per entry: calculated value, visible rows, placeholders, preview
   SECS.forEach(function(s){
-    var es=[].slice.call($('list-'+s.id).children).map(function(e){
-      var r=entryCalc(e,pb),span=e.querySelector('.calc'),t=e.querySelector('.et').value;
+    [].slice.call($('list-'+s.id).children).forEach(function(e,i){
+      var info=P.entries[s.id][i]||{},r=info.r,span=e.querySelector('.calc');
       if(span)span.textContent=r?r.label+': '+r.value+(r.note?' ('+r.note+')':''):'';
-      if(r)t=t.split('[]').join(r.value);
       var atks=e.querySelectorAll('.atk'),isAtk=atks.length>0&&e.querySelector('.ek').value==='attack';
       [].forEach.call(atks,function(x){x.hidden=!isAtk});
       var ta=e.querySelector('.et');
       if(atks.length)ta.placeholder=isAtk?'Extra effects, e.g. plus 3 (1d6) fire damage. (type [] for the attack bonus)':'Description (type [] to insert the DC or attack bonus)';
-      var html=esc(t);
-      if(isAtk&&r){
-        var ty=e.querySelector('.ea').value,rg=e.querySelector('.er').value.trim();
-        var word=ty.indexOf('melee')===0?'reach':'range';
-        var lbl={'melee-weapon':'Melee Weapon Attack','ranged-weapon':'Ranged Weapon Attack','melee-spell':'Melee Spell Attack','ranged-spell':'Ranged Spell Attack'}[ty];
-        var head='<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
-        var dice=e.querySelector('.ed').value.trim(),dt=e.querySelector('.edt').value,tx=t.trim(),hit='';
-        var stv=e.querySelector('.es').value,sm=stv?Math.floor((abil(stv)-10)/2):0;
-        if(dice){
-          hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
-          var d2=e.querySelector('.ed2').value.trim(),dt2=e.querySelector('.edt2').value;
-          if(d2)hit+=' plus '+dmgPart(d2,0)+(dt2?' '+dt2:'')+' damage';
-          hit+=tx?(/^[a-z]/.test(tx)?' '+esc(tx):'. '+esc(tx)):'.';
-          html=head+'<i>Hit:</i> '+hit;
-        }else{
-          html=head+(tx?(/^hit:/i.test(tx)?'':'<i>Hit:</i> ')+esc(tx):'');
-        }
-      }
-      var isSave=atks.length>0&&e.querySelector('.ek').value==='save',built=false;
+      var isSave=atks.length>0&&e.querySelector('.ek').value==='save';
       [].forEach.call(e.querySelectorAll('.sv'),function(x){x.hidden=!isSave});
       if(isSave){
         var who=e.querySelector('.stg').value,shp=e.querySelector('.ssh').value;
@@ -235,19 +317,13 @@ function render(){
         s2.hidden=shp!=='Line'&&shp!=='Cylinder';s2.placeholder=shp==='Cylinder'?'Height (ft)':'Width (ft)';
         e.querySelector('.ssx').hidden=e.querySelector('.ssu').value!=='custom';
         ta.placeholder='Extra text (optional), added after the save text. Type [] for the DC.';
-        if(e.querySelector('.sa').value){html=saveHtml(e,r,t);built=true}
       }
-      var u=e.querySelector('.eu'),nm=e.querySelector('.en').value,uv=u?u.value.trim():'';
-      if(uv)nm=(nm||'Unnamed')+' ('+uv+')';
-      var pv=e.querySelector('.pv'),showPv=isAtk||built;
-      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(nm||'Action')+'.</b> '+html:'Choose a stat or enter a custom value.'):''}
-      return[nm,html]}).filter(function(x){return x[0]||x[1]});
-    if(!es.length)return;
-    h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
-    if(s.intro){var it=$('intro-'+s.id).value.trim()||LEGENDARY_INTRO;h+='<p class="intro">'+esc(it)+'</p>'}
-    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x[0])+(x[0]?'.':'')+'</b> '+x[1]+'</p>'}).join('');
+      var pv=e.querySelector('.pv'),showPv=info.isAtk||info.built;
+      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(info.name||'Action')+'.</b> '+info.html:'Choose a stat or enter a custom value.'):''}
+    });
   });
-  $('sb').innerHTML=h;
+  $('sb').innerHTML=P.html;
+  if(window.onBuilderRender)window.onBuilderRender(data);
 }
 function copyText(){
   var t=$('sb').innerText;

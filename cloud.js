@@ -64,9 +64,12 @@ function li(text, buttons) {
 }
 function startAdmin() {
   $('adminBox').hidden = false;
+  document.body.classList.add('is-admin');
   extraUnsubs.push(onSnapshot(query(collection(db, 'requests'), where('status', '==', 'pending')), snap => {
     const ul = $('reqList'); ul.innerHTML = '';
     $('reqCount').textContent = snap.size ? '(' + snap.size + ')' : '';
+    if ($('navReq')) $('navReq').textContent = snap.size ? String(snap.size) : '';
+    document.body.classList.toggle('has-req', snap.size > 0);
     box.classList.toggle('has-req', snap.size > 0);
     if (!snap.size) ul.innerHTML = '<li class="empty">No open requests.</li>';
     snap.forEach(d => {
@@ -112,10 +115,7 @@ function renderList() {
     open.innerHTML = '<b></b> <span></span>';
     open.querySelector('b').textContent = m.name || 'Unnamed';
     open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
-    open.onclick = async () => {
-      try { if (await importJSONData(m.data) === false) return; setCurrent(m.id, m.name); renderList(); msg('Loaded ' + (m.name || 'monster') + '.'); }
-      catch (e) { alert('Could not load: ' + e.message); }
-    };
+    open.onclick = () => openMonster(m);
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'ghost del'; del.textContent = 'Delete';
     del.onclick = async () => {
@@ -132,6 +132,27 @@ function renderList() {
     list.appendChild(li);
   }
 }
+
+// Loads a saved monster into the builder (auto-save runs first). Resolves true if loaded.
+async function openMonster(m) {
+  try {
+    if (await importJSONData(m.data) === false) return false;
+    setCurrent(m.id, m.name); renderList(); msg('Loaded ' + (m.name || 'monster') + '.');
+    return true;
+  } catch (e) { alert('Could not load: ' + e.message); return false; }
+}
+
+// ---- Bridge for the viewer and the menu (classic scripts) ----
+const cloudListeners = [];
+function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
+window.ECCloud = {
+  list: () => monsters,
+  loggedIn: () => !!user,
+  currentId: () => currentId,
+  onChange: fn => { cloudListeners.push(fn); },
+  open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); }
+};
+window.dispatchEvent(new Event('ec-cloud-ready'));
 
 function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR && CR[i]) ? CR[i][0] : '?'; }
 
@@ -295,7 +316,9 @@ onAuthStateChanged(auth, u => {
   if (unsub) { unsub(); unsub = null; }
   extraUnsubs.forEach(f => f()); extraUnsubs = [];
   $('adminBox').hidden = true; setFriend(false);
-  monsters = [];
+  document.body.classList.remove('is-admin', 'has-req');
+  if ($('navReq')) $('navReq').textContent = '';
+  monsters = []; notifyCloud();
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
@@ -315,6 +338,6 @@ onAuthStateChanged(auth, u => {
   }
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderList();
+    renderList(); notifyCloud();
   }, e => msg('Could not load list: ' + e.message));
 });

@@ -8,20 +8,34 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><h1>Monster Stat Block Builder</h1><p>Fill in the form and the stat block updates as you type.</p></header>
+<header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
+<div class="ttl"><h1>Monster Stat Block Builder</h1><p id="tabHint">Fill in the form and the stat block updates as you type.</p></div></header>
+<div id="drawerBack" class="drawer-back" hidden></div>
+<nav id="drawer" class="drawer" aria-label="Main menu" aria-hidden="true">
+<div class="dhead">Menu<button type="button" id="drawerClose" class="link" aria-label="Close menu">✕</button></div>
+<button type="button" class="navitem" data-tab="builder">Builder</button>
+<button type="button" class="navitem" data-tab="viewer">Viewer</button>
+<button type="button" class="navitem admin-only" data-tab="friends">Friends <span id="navReq" class="navbadge"></span></button>
+<div class="dsec">Layout</div>
+<label class="navsw"><input type="checkbox" id="splitToggle"> Split screen (Builder + Viewer)</label>
+<label class="navsw"><input type="checkbox" id="swapToggle"> Viewer on the left</label>
+<div id="splitNote" class="dnote" hidden>Split screen needs a wider window.</div>
+<div class="dsec">Settings</div>
+<div id="settingsSlot"></div>
+</nav>
+<div id="ws" class="ws">
+<section id="view-builder" class="pane" aria-label="Builder">
 <main>
 <div class="leftcol">
 <section id="cloud" class="cloud">
 <div class="crow"><b>My monsters</b><span class="out-only"><button type="button" id="cloudLogin">Log in with Google</button></span><span class="in-only">Logged in as <span id="cloudUser"></span> · <button type="button" class="link" id="cloudLogout">Log out</button></span></div>
 <div class="in-only">
 <div class="crow"><button type="button" id="cloudSave">Save to cloud</button><button type="button" class="ghost" id="cloudSaveNew">Save as copy</button><button type="button" class="ghost" id="cloudNew">New monster</button><button type="button" class="ghost" id="cloudBulk">Upload JSON files…</button><input type="file" id="cloudBulkFile" accept=".json,application/json" multiple hidden></div>
-<div id="cloudCurrent" class="cur">New monster (not saved yet)</div>
+<div class="crow cur-row"><div id="cloudCurrent" class="cur">New monster (not saved yet)</div><button type="button" class="link" id="listToggle" aria-controls="cloudListWrap">Hide list ▴</button></div>
+<div id="cloudListWrap">
 <input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters">
 <ul id="cloudList"></ul>
 </div>
-<div id="adminBox" class="admin" hidden>
-<div class="ahead">Requests <span id="reqCount"></span></div><ul id="reqList"></ul>
-<div class="ahead">Friends</div><ul id="friendList"></ul>
 </div>
 <div id="cloudMsg" class="cmsg"></div>
 <dialog id="cloudDialog" class="cdialog"><p id="cloudDialogText"></p><form method="dialog"><button>OK</button></form></dialog>
@@ -63,9 +77,38 @@
 </div>
 <aside id="preview"><div class="sb" id="sb"></div></aside>
 </main>
+</section>
+<div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Resize split screen" tabindex="0" hidden></div>
+<section id="view-viewer" class="pane" aria-label="Viewer" hidden>
+<div class="viewer">
+<div class="vbar">
+<div class="vpick"><input id="vSearch" placeholder="+ Add from my monsters…" aria-label="Add a saved monster to the viewer" autocomplete="off"><ul id="vPick" class="vpicklist" hidden></ul></div>
+<button type="button" class="ghost" id="vAddCurrent">+ Current builder monster</button>
+<button type="button" class="ghost" id="vAddFiles">+ Open JSON files…</button><input type="file" id="vFiles" accept=".json,application/json" multiple hidden>
+<label class="vcols">Columns <select id="vCols"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+<button type="button" class="ghost" id="vPrint">Print</button>
+<button type="button" class="ghost" id="vClear">Clear all</button>
+</div>
+<p id="vEmpty" class="vempty">No stat blocks yet. Add saved monsters, open JSON files, or add the monster you are building.</p>
+<div id="vGrid" class="vgrid"></div>
+</div>
+</section>
+<section id="view-friends" class="pane" aria-label="Friends" hidden>
+<div class="friends">
+<h2>Friends</h2>
+<p class="friends-note">Only the owner can manage friends. Log in with the owner account on the Builder tab.</p>
+<div id="adminBox" class="admin" hidden>
+<div class="ahead">Requests <span id="reqCount"></span></div><ul id="reqList"></ul>
+<div class="ahead">Friends</div><ul id="friendList"></ul>
+</div>
+</div>
+</section>
+</div>
 <script src="vendor/html2canvas.min.js"></script>
 <script src="app.js"></script>
 <script src="autosave.js"></script>
+<script src="viewer.js"></script>
+<script src="ui.js"></script>
 <script type="module" src="cloud.js"></script>
 </body>
 </html>
