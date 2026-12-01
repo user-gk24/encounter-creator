@@ -255,7 +255,7 @@ function copyText(){
 }
 function downloadJpeg(){
   var btn=$('imgBtn'),label=btn.textContent;
-  if(!window.html2canvas){alert('The image library did not load. Check your internet connection and reload.');return}
+  if(!window.html2canvas){alert('The image library (vendor/html2canvas.min.js) did not load. Reload the page.');return}
   var name=fileBase()+'-stat-block.jpg';
   // Ask for the results folder first, while the click still counts as a user action
   getResultsDir().then(function(dir){
