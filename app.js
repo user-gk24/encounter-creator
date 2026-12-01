@@ -73,6 +73,8 @@ function addEntry(sec,n,t){
   e.innerHTML='<div class="top"><input class="en" placeholder="'+sec.ph+'" value="'+esc(n||'')+'" aria-label="'+sec.ph+'"><button type="button" class="ghost rm" aria-label="Remove">Remove</button></div>'
    +(calc?'<div class="row"><select class="ek" aria-label="Kind"><option value="">Kind...</option><option value="ability">Ability</option><option value="attack">Attack</option><option value="save">Save</option></select>'
    +'<select class="es" aria-label="Stat used"><option value="">Stat...</option>'+ABS.map(function(a){return'<option value="'+a+'">'+a.toUpperCase()+'</option>'}).join('')+'</select><span class="calc"></span></div>'
+   +'<div class="row adj"><input class="eb" type="number" step="1" placeholder="Bonus, e.g. 1 (item, aura)" aria-label="Extra bonus added to the DC or attack bonus" title="Added to the calculated value (magic items, auras ...)">'
+   +'<input class="eo" placeholder="Custom value (replaces calc)" aria-label="Custom DC or attack bonus" title="Fixed DC or attack bonus, e.g. 17 or +8. Leave blank to calculate."></div>'
    +'<div class="row atk" hidden><select class="ea" aria-label="Attack type"><option value="melee-weapon">Melee weapon</option><option value="ranged-weapon">Ranged weapon</option><option value="melee-spell">Melee spell (magical)</option><option value="ranged-spell">Ranged spell (magical)</option></select>'
    +'<input class="er" placeholder="Range, e.g. 5 ft. or 80/320 ft." aria-label="Range"></div>'
    +'<div class="row atk" hidden><input class="ed" placeholder="Damage dice, e.g. 1d10" aria-label="Damage dice"><select class="edt" aria-label="Damage type"><option value="">Damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
@@ -92,10 +94,21 @@ function dmgPart(dice,mod){
 // Returns {label, value} for an entry, or null if kind and stat are not both chosen
 function entryCalc(e,pb){
   var k=e.querySelector('.ek'),s=e.querySelector('.es');
-  if(!k||!k.value||!s.value)return null;
+  if(!k||!k.value)return null;
+  var atk=k.value==='attack',label=atk?'Attack bonus':'DC';
+  var fmt=function(n){return atk?(n>=0?'+':'')+n:String(n)};
+  // Custom value replaces the calculation entirely
+  var o=e.querySelector('.eo'),ov=o?o.value.trim():'';
+  if(ov){
+    var num=ov.replace(/^DC\s*/i,'');
+    if(/^[+-]?\d+$/.test(num))ov=fmt(Number(num));
+    return{label:label,value:ov,note:'custom'};
+  }
+  if(!s.value)return null;
   var m=Math.floor((abil(s.value)-10)/2);
-  if(k.value==='attack'){var b=m+pb;return{label:'Attack bonus',value:(b>=0?'+':'')+b}}
-  return{label:'DC',value:String(8+pb+m)};
+  var bn=e.querySelector('.eb'),bonus=bn&&bn.value!==''?Math.trunc(Number(bn.value))||0:0;
+  var base=atk?m+pb:8+pb+m;
+  return{label:label,value:fmt(base+bonus),note:bonus?'calc '+fmt(base)+', bonus '+(bonus>0?'+':'')+bonus:''};
 }
 SECS.forEach(function(s){
   var fs=document.createElement('fieldset');
@@ -142,7 +155,7 @@ function render(){
   SECS.forEach(function(s){
     var es=[].slice.call($('list-'+s.id).children).map(function(e){
       var r=entryCalc(e,pb),span=e.querySelector('.calc'),t=e.querySelector('.et').value;
-      if(span)span.textContent=r?r.label+': '+r.value:'';
+      if(span)span.textContent=r?r.label+': '+r.value+(r.note?' ('+r.note+')':''):'';
       if(r)t=t.split('[]').join(r.value);
       var atks=e.querySelectorAll('.atk'),isAtk=atks.length>0&&e.querySelector('.ek').value==='attack';
       [].forEach.call(atks,function(x){x.hidden=!isAtk});
@@ -155,7 +168,7 @@ function render(){
         var lbl={'melee-weapon':'Melee Weapon Attack','ranged-weapon':'Ranged Weapon Attack','melee-spell':'Melee Spell Attack','ranged-spell':'Ranged Spell Attack'}[ty];
         var head='<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
         var dice=e.querySelector('.ed').value.trim(),dt=e.querySelector('.edt').value,tx=t.trim(),hit='';
-        var sm=Math.floor((abil(e.querySelector('.es').value)-10)/2);
+        var stv=e.querySelector('.es').value,sm=stv?Math.floor((abil(stv)-10)/2):0;
         if(dice){
           hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
           var d2=e.querySelector('.ed2').value.trim(),dt2=e.querySelector('.edt2').value;
@@ -167,7 +180,7 @@ function render(){
         }
       }
       var pv=e.querySelector('.pv');
-      if(pv){pv.hidden=!isAtk;pv.innerHTML=isAtk?(r?'<b>'+esc(e.querySelector('.en').value||'Attack')+'.</b> '+html:'Choose a stat to calculate the attack bonus.'):''}
+      if(pv){pv.hidden=!isAtk;pv.innerHTML=isAtk?(r?'<b>'+esc(e.querySelector('.en').value||'Attack')+'.</b> '+html:'Choose a stat or enter a custom value.'):''}
       return[e.querySelector('.en').value,html]}).filter(function(x){return x[0]||x[1]});
     if(!es.length)return;
     h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
@@ -261,7 +274,7 @@ function collectJSON(){
  ABS.forEach(function(a){obj.abilities[a]=$(a).value});
  obj.details.saves=[].slice.call($('saves').querySelectorAll('input:checked')).map(function(x){return x.value});
  obj.details.skills=[].slice.call($('skills').querySelectorAll('input:checked')).map(function(x){return x.value});
- SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,description:e.querySelector('.et').value};})}});
+ SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,description:e.querySelector('.et').value};})}});
  return obj;
 }
 function exportJSON(){
@@ -280,7 +293,7 @@ function importJSONData(obj){
  setChecks('saves',obj.details.saves||[]);setChecks('skills',obj.details.skills||[]);
  setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
  if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
- SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';}});});render();
+ SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';}});});render();
 }
 $('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{importJSONData(JSON.parse(String(r.result).replace(/^\uFEFF/,'')));alert('Stat block imported.');}catch(e){alert('Import failed: '+e.message)}};r.readAsText(f);ev.target.value='';});
 

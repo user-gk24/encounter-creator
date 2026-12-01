@@ -97,3 +97,5 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .cloud .link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline}
 .cloud .cmsg{font-size:.85rem;color:var(--mute)}.cloud .cmsg:empty{display:none}
 @media print{.cloud{display:none}}
+
+.entry .row.adj input{font-size:.85rem}
