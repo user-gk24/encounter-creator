@@ -325,7 +325,7 @@ function importClick(){
     if(d)o.startIn=d;
     return showOpenFilePicker(o);
   }).then(function(hs){return hs[0].getFile()}).then(function(f){return f.text()})
-  .then(function(t){importJSONData(JSON.parse(t.replace(/^﻿/,'')));status('Stat block imported.')})
+  .then(function(t){return importJSONData(JSON.parse(t.replace(/^﻿/,'')))}).then(function(ok){if(ok!==false)status('Stat block imported.')})
   .catch(function(e){if(e&&e.name!=='AbortError')alert('Import failed: '+e.message)});
 }
 
@@ -358,7 +358,7 @@ function importJSONData(obj){
  if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
  SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';e.querySelector('.eu').value=x.usage||'';loadSave(e,x.save);}});});render();
 }
-$('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{importJSONData(JSON.parse(String(r.result).replace(/^\uFEFF/,'')));alert('Stat block imported.');}catch(e){alert('Import failed: '+e.message)}};r.readAsText(f);ev.target.value='';});
+$('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){Promise.resolve().then(function(){return importJSONData(JSON.parse(String(r.result).replace(/^\uFEFF/,'')))}).then(function(ok){if(ok!==false)alert('Stat block imported.')}).catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
 
 $('f').addEventListener('input',render);
 $('f').addEventListener('change',render);

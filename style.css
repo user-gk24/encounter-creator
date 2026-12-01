@@ -114,3 +114,12 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .cdialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);max-width:340px;padding:18px}
 .cdialog::backdrop{background:rgba(0,0,0,.45)}
 .cdialog form{text-align:right;margin:0}
+
+/* Auto-save */
+.autosw{display:inline-flex;flex-direction:row;align-items:center;gap:6px;margin-top:6px;font-size:.9rem;color:var(--ink);cursor:pointer}
+.autosw input{width:auto}
+.autosw .hint{color:var(--mute);font-size:.8rem}
+.draftbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:6px;padding:10px 12px;margin:0 0 14px;font-size:.9rem}
+.draftbar span{flex:1;min-width:200px}
+@media print{.autosw,.draftbar{display:none}}
+.namedlg form{text-align:left}.namedlg .nm{margin:8px 0 12px}.namedlg .btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.namedlg button:disabled{opacity:.5;cursor:default}
