@@ -19,7 +19,12 @@
 <input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters">
 <ul id="cloudList"></ul>
 </div>
+<div id="adminBox" class="admin" hidden>
+<div class="ahead">Requests <span id="reqCount"></span></div><ul id="reqList"></ul>
+<div class="ahead">Friends</div><ul id="friendList"></ul>
+</div>
 <div id="cloudMsg" class="cmsg"></div>
+<dialog id="cloudDialog" class="cdialog"><p id="cloudDialogText"></p><form method="dialog"><button>OK</button></form></dialog>
 </section>
 <form id="f" onsubmit="return false" autocomplete="off">
 <fieldset><legend>Basics</legend><div class="grid">

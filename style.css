@@ -101,3 +101,16 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .entry .row.adj input{font-size:.85rem}
 .entry .top .eu{flex:0 1 210px;min-width:0;background:var(--panel)}
 .entry .row input[hidden],.entry .row select[hidden]{display:none}
+
+/* Friends-only access */
+.cloud:not(.friend) #cloudSave,.cloud:not(.friend) #cloudSaveNew,.cloud:not(.friend) #cloudBulk{display:none}
+.cloud .admin{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.cloud .admin[hidden]{display:none}
+.cloud .ahead{font-weight:700;color:var(--accent);margin-top:6px}
+.cloud.has-req .ahead:first-child{color:#c0392b}
+.cloud .admin li{align-items:center;gap:6px;padding:4px 4px 4px 10px}
+.cloud .admin .who{flex:1;font-size:.85rem;overflow:hidden;text-overflow:ellipsis}
+.cloud .admin .ok{padding:4px 10px;font-size:.85rem}
+.cdialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);max-width:340px;padding:18px}
+.cdialog::backdrop{background:rgba(0,0,0,.45)}
+.cdialog form{text-align:right;margin:0}

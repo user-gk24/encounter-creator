@@ -1,8 +1,8 @@
 // Cloud library: Google login + monsters stored in Firestore under users/{uid}/monsters
-import { firebaseConfig } from './firebase-config.js';
+import { firebaseConfig, adminUid, ntfyTopic } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, getDoc, deleteDoc, onSnapshot, query, orderBy, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const box = $('cloud');
@@ -24,7 +24,73 @@ const auth = getAuth(app);
 // Local cache: the list still opens when you have no internet at the table
 const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 
-let user = null, unsub = null, currentId = null, monsters = [];
+let user = null, unsub = null, currentId = null, monsters = [], friend = false, extraUnsubs = [];
+const isAdmin = () => !!user && user.uid === adminUid;
+
+// ---- Friends-only access ----
+function popup(text) {
+  const d = $('cloudDialog');
+  $('cloudDialogText').textContent = text;
+  if (d.showModal) d.showModal(); else alert(text);
+}
+function setFriend(v) {
+  friend = v;
+  box.classList.toggle('friend', v);
+}
+async function requestAccess(u) {
+  const ref = doc(db, 'requests', u.uid);
+  const snap = await getDoc(ref);
+  if (snap.exists()) {
+    const st = snap.data().status;
+    msg(st === 'rejected' ? 'Sorry, only friends can store encounters.' : 'Your request is waiting for approval. You can still use the generator and export files.');
+    return;
+  }
+  const name = u.displayName || '', email = u.email || '';
+  await setDoc(ref, { name, email, status: 'pending', created: serverTimestamp() });
+  msg('Your request is waiting for approval.');
+  popup('Sorry, only friends can store encounters. A request has been sent to the owner – once approved, you can save your monsters here.');
+  if (ntfyTopic) {
+    fetch('https://ntfy.sh/' + encodeURIComponent(ntfyTopic), { method: 'POST', body: 'New request: ' + (name || 'Unknown') + ' (' + email + ')' }).catch(() => {});
+  }
+}
+function li(text, buttons) {
+  const el = document.createElement('li');
+  const span = document.createElement('span'); span.className = 'who'; span.textContent = text; el.appendChild(span);
+  for (const [label, fn, cls] of buttons) {
+    const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost del'; b.textContent = label;
+    b.onclick = () => fn().catch(e => alert(e.message)); el.appendChild(b);
+  }
+  return el;
+}
+function startAdmin() {
+  $('adminBox').hidden = false;
+  extraUnsubs.push(onSnapshot(query(collection(db, 'requests'), where('status', '==', 'pending')), snap => {
+    const ul = $('reqList'); ul.innerHTML = '';
+    $('reqCount').textContent = snap.size ? '(' + snap.size + ')' : '';
+    box.classList.toggle('has-req', snap.size > 0);
+    if (!snap.size) ul.innerHTML = '<li class="empty">No open requests.</li>';
+    snap.forEach(d => {
+      const r = d.data();
+      ul.appendChild(li((r.name || 'Unknown') + ' – ' + (r.email || ''), [
+        ['Approve', async () => { await setDoc(doc(db, 'allowed', d.id), { name: r.name || '', email: r.email || '', approved: serverTimestamp() }); await updateDoc(d.ref, { status: 'approved' }); }, 'ok'],
+        ['Reject', async () => { await updateDoc(d.ref, { status: 'rejected' }); }]
+      ]));
+    });
+  }, e => msg('Could not load requests: ' + e.message)));
+  extraUnsubs.push(onSnapshot(collection(db, 'allowed'), snap => {
+    const ul = $('friendList'); ul.innerHTML = '';
+    if (!snap.size) ul.innerHTML = '<li class="empty">No friends approved yet.</li>';
+    snap.forEach(d => {
+      const f = d.data();
+      ul.appendChild(li((f.name || 'Unknown') + ' – ' + (f.email || ''), [
+        ['Remove', async () => {
+          if (!confirm('Remove ' + (f.name || f.email) + '? They can no longer save (their saved monsters stay readable for them).')) return;
+          await deleteDoc(d.ref); await setDoc(doc(db, 'requests', d.id), { name: f.name || '', email: f.email || '', status: 'rejected', created: serverTimestamp() });
+        }]
+      ]));
+    });
+  }));
+}
 
 function setCurrent(id, name) {
   currentId = id;
@@ -70,6 +136,7 @@ function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR 
 
 async function save(asNew) {
   if (!user) return;
+  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
   const data = collectJSON();
   const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), data, updated: serverTimestamp() };
   const col = collection(db, 'users', user.uid, 'monsters');
@@ -96,6 +163,7 @@ function clearForm() {
 
 // Upload many exported JSON files at once (e.g. everything in results/)
 async function bulkImport(files) {
+  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
   let ok = 0, bad = [];
   for (const f of files) {
     try {
@@ -114,6 +182,7 @@ async function bulkImport(files) {
 // Saving the monster again updates the shared copy, so the link always shows the latest version.
 function shareUrl(id) { return location.origin + location.pathname + '?share=' + id; }
 async function share(m) {
+  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
   const shareId = m.shareId || doc(collection(db, 'shared')).id;
   await setDoc(doc(db, 'shared', shareId), { owner: user.uid, name: m.name || 'Unnamed', cr: m.cr || '?', data: m.data, updated: serverTimestamp() });
   if (!m.shareId) await setDoc(doc(db, 'users', user.uid, 'monsters', m.id), { shareId }, { merge: true });
@@ -164,11 +233,25 @@ onAuthStateChanged(auth, u => {
   user = u;
   box.classList.toggle('in', !!u);
   if (unsub) { unsub(); unsub = null; }
+  extraUnsubs.forEach(f => f()); extraUnsubs = [];
+  $('adminBox').hidden = true; setFriend(false);
   monsters = [];
   if (!u) { msg('Log in to see your monsters on every device.'); renderList(); return; }
   $('cloudUser').textContent = u.displayName || u.email;
   msg(sharedName && !currentId ? 'Shared monster "' + sharedName + '" is open. Click "Save to cloud" to keep it.' : '');
   setCurrent(currentId);
+  if (isAdmin()) { setFriend(true); startAdmin(); }
+  else {
+    // Live: as soon as the owner approves, saving unlocks
+    let checked = false;
+    extraUnsubs.push(onSnapshot(doc(db, 'allowed', u.uid), snap => {
+      setFriend(snap.exists());
+      if (snap.exists()) { if (checked) msg('You have been approved – you can now save monsters.'); }
+      else if (!checked) requestAccess(u).catch(e => msg('Could not send request: ' + e.message));
+      else msg('Sorry, only friends can store encounters.');
+      checked = true;
+    }, e => msg('Could not check access: ' + e.message)));
+  }
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderList();
