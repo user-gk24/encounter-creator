@@ -327,7 +327,7 @@ label.chk input{width:auto}
 .splitsel select:disabled{opacity:.5}
 
 /* ---- Session Prep ---- */
-.prep{padding:14px 20px 40px;max-width:1100px}
+.prep{padding:14px 20px 40px;max-width:1500px}
 .plist{margin-bottom:14px}
 .plist .crow{justify-content:space-between}
 .plist .crow b{margin-right:0}
@@ -411,3 +411,30 @@ label.chk input{width:auto}
 .pblock > .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 @container (max-width: 520px){.pblock > .grid{grid-template-columns:minmax(0,1fr)}}
 .phead .grid{grid-template-columns:minmax(0,1fr) minmax(0,220px)}
+
+/* Session prep: main column + side list (people, locations) */
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:16px;align-items:start}
+.pside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px}
+body.split .pside{max-height:calc(100dvh - 140px)}
+.pside fieldset{margin:0}
+@container (max-width: 900px){.pgrid{grid-template-columns:minmax(0,1fr)}.pside{position:static;max-height:none;order:-1}}
+.ploc{display:grid;gap:4px;margin-bottom:8px}
+.ploc .top{display:flex;gap:6px;align-items:center}
+.ppart.isloc{border-left-color:#7a6a2f}
+.paddmon .paddloc{width:auto}
+/* Read mode side list */
+.preadwrap .pside{background:var(--sb-bg);color:var(--sb-ink);font:13px/1.45 "Libre Baskerville",Georgia,serif;padding:10px 12px;border-top:4px solid var(--sb-red);border-bottom:4px solid var(--sb-red);box-shadow:0 0 6px rgba(0,0,0,.35);gap:6px}
+.rside summary{font:400 1.1rem "Bitter",Georgia,serif;color:var(--sb-red);font-variant:small-caps;cursor:pointer;border-bottom:1px solid var(--sb-red);padding-bottom:2px}
+.rside ul{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:4px}
+.rside li{padding:5px 8px;border-radius:4px;border:1px solid transparent;cursor:pointer;transition:background .2s,border-color .2s}
+.rside li:hover{background:rgba(122,32,13,.07)}
+.rside li b{color:var(--sb-red)}
+.rside li div{font-size:.92em;margin-top:2px}
+.rside .rempty{font-style:italic;color:#6b5a48;margin:6px 0}
+.rside li.hl{background:#f3d9a4;border-color:var(--sb-red);box-shadow:0 0 0 2px rgba(122,32,13,.25)}
+/* Quicklinks in the text */
+.pread .ql{background:none;border:0;padding:0 1px;font:inherit;font-weight:700;color:var(--sb-red);cursor:pointer;border-bottom:1px dotted var(--sb-red);border-radius:2px}
+.pread .ql-loc{font-style:italic}
+.pread .ql.hl{background:#f3d9a4;box-shadow:0 0 0 2px #f3d9a4}
+.pread .rlocp{padding-left:10px;border-left:3px solid #7a6a2f}
+@media print{.pgrid{display:block}.pside{position:static;max-height:none;margin-top:14px;box-shadow:none}.rside li.hl,.pread .ql.hl{background:none;box-shadow:none}}

@@ -17,18 +17,47 @@
   function xpOf(data) { var i = Number(data && data.details && data.details.cr) || 0; return (CR[i] || CR[0])[1]; }
   function crOf(data) { var i = Number(data && data.details && data.details.cr) || 0; return (CR[i] || CR[0])[0]; }
 
+  // ---- People / locations helpers ----
+  var KINDS = { npc: { list: 'npcs', label: 'People', one: 'person', cls: 'pnpcs', row: 'pnpc', ph: 'Who they are, look, motivation …' },
+                loc: { list: 'locations', label: 'Locations', one: 'location', cls: 'plocs', row: 'ploc', ph: 'What it looks like, who is there …' } };
+  function findIn(kind, id) { return cur ? cur[KINDS[kind].list].filter(function (x) { return x.id === id; })[0] : null; }
+  function nameOf(kind, id, fallback) { var x = findIn(kind, id); return x ? (x.name || (kind === 'npc' ? 'Unnamed person' : 'Unnamed location')) : (fallback || (kind === 'npc' ? 'Removed person' : 'Removed location')); }
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function ql(kind, id, labelHtml) { return '<button type="button" class="ql ql-' + kind + '" data-k="' + kind + '" data-id="' + esc(id) + '" title="Show in the list">' + labelHtml + '</button>'; }
+  // Text with line breaks and @mentions of people/locations as quicklinks
+  function txtL(s) {
+    var h = esc(s || '');
+    if (cur && h.indexOf('@') > -1) {
+      var names = [];
+      ['npc', 'loc'].forEach(function (k) { cur[KINDS[k].list].forEach(function (x) { if (x.name.trim()) names.push({ k: k, id: x.id, name: esc(x.name.trim()) }); }); });
+      names.sort(function (a, b) { return b.name.length - a.name.length; });
+      if (names.length) {
+        var re = new RegExp('@(' + names.map(function (n) { return escRe(n.name); }).join('|') + ')', 'gi');
+        h = h.replace(re, function (m, g) { var n = names.filter(function (x) { return x.name.toLowerCase() === g.toLowerCase(); })[0]; return ql(n.k, n.id, g); });
+      }
+    }
+    return h.replace(/\r?\n/g, '<br>');
+  }
+
   // ---- Data ----
-  function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), title: '', date: '', notes: '', npcs: [], blocks: [], updated: Date.now() }; }
-  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', description: '', monsters: [], riddle: { solution: '', hints: [] }, story: [] }; }
+  function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
+  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', monsters: [], riddle: { solution: '', hints: [] }, story: [] }; }
   function normalize(p) {
     p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
     p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
-    p.npcs.forEach(function (n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; });
+    p.locations = p.locations || [];
+    p.npcs.concat(p.locations).forEach(function (n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; });
     p.blocks.forEach(function (b) {
       var d = newBlock(b.type); Object.keys(d).forEach(function (k) { if (b[k] == null) b[k] = d[k]; });
       b.riddle.hints = b.riddle.hints || []; b.riddle.solution = b.riddle.solution || '';
       b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
-      b.story.forEach(function (s) { s.kind = s.kind === 'npc' ? 'npc' : 'text'; s.text = s.text || ''; });
+      b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
+      // Old free-text locations become entries of the location list
+      if (b.location && !b.locationId) {
+        var nm = String(b.location).trim(), ex = p.locations.filter(function (l) { return l.name.toLowerCase() === nm.toLowerCase(); })[0];
+        if (!ex) { ex = { id: newId(), name: nm, description: '' }; p.locations.push(ex); }
+        b.locationId = ex.id; b.locationName = ex.name; b.location = '';
+      }
     });
     return p;
   }
@@ -183,38 +212,20 @@
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
     bar.appendChild(el('span', 'pwhere', curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'));
     root.appendChild(bar);
-    if (mode === 'read') { var rv = el('div', 'pread'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); return; }
+    if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); return; }
 
+    var gridE = el('div', 'pgrid'), main = el('div', 'pmain'), side = el('aside', 'pside');
+    gridE.appendChild(main); gridE.appendChild(side); root.appendChild(gridE);
     // Session details
     var head = el('fieldset', 'phead'); head.appendChild(el('legend', '', 'Session'));
     var g = el('div', 'grid');
-    var t = el('input', 'ptitle'); t.placeholder = 'e.g. Session 12 – The Sunken Temple'; var tl = field('Title', bindText(t, cur, 'title')); tl.classList.add('wide'); g.appendChild(tl);
+    var t = el('input', 'ptitle'); t.placeholder = 'e.g. Session 12 – The Sunken Temple'; var tl = field('Title', bindText(t, cur, 'title')); g.appendChild(tl);
     var dt = el('input'); dt.type = 'date'; g.appendChild(field('Date (optional)', bindText(dt, cur, 'date')));
     var nt = el('textarea'); nt.placeholder = 'Goals, reminders, loot …'; var nl = field('Notes (optional)', bindText(nt, cur, 'notes')); nl.classList.add('wide'); g.appendChild(nl);
-    head.appendChild(g); root.appendChild(head);
-
-    // People of this session
-    var ppl = el('fieldset', 'pnpcs'); ppl.appendChild(el('legend', '', 'People (' + cur.npcs.length + ')'));
-    ppl.appendChild(el('p', 'hint', 'Everyone important in this session. Add them to story blocks wherever they appear.'));
-    cur.npcs.forEach(function (n, i) {
-      var row = el('div', 'pnpc');
-      var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name');
-      nm.addEventListener('change', function () { draw(); });
-      var ds = el('textarea'); ds.rows = 2; ds.placeholder = 'Who they are, look, motivation …'; bindText(ds, n, 'description');
-      var top = el('div', 'top'); top.appendChild(nm);
-      top.appendChild(btn('✕', 'Remove person', function () {
-        var used = cur.blocks.some(function (b) { return b.story.some(function (s) { return s.npcId === n.id; }); });
-        if (used && !confirm((n.name || 'This person') + ' appears in story blocks. Remove anyway? (Their parts stay, with the name.)')) return;
-        cur.blocks.forEach(function (b) { b.story.forEach(function (s) { if (s.npcId === n.id) s.npcName = n.name; }); });
-        cur.npcs.splice(i, 1); changed(true);
-      }, 'ghost rmsub'));
-      row.appendChild(top); row.appendChild(ds); ppl.appendChild(row);
-    });
-    ppl.appendChild(btn('+ Person', 'Add a person', function () {
-      cur.npcs.push({ id: newId(), name: '', description: '' }); changed(true);
-      var r = $('pEditor').querySelectorAll('.pnpc input'); if (r.length) r[r.length - 1].focus();
-    }, 'ghost addsub'));
-    root.appendChild(ppl);
+    head.appendChild(g); head.appendChild(el('p', 'hint', 'Tip: write @ and a name (e.g. @Captain Rhea) in any text to link a person or location.'));
+    main.appendChild(head);
+    side.appendChild(drawListEditor('npc')); side.appendChild(drawListEditor('loc'));
+    root = main;
 
     // Blocks
     cur.blocks.forEach(function (b, i) { root.appendChild(drawBlock(b, i)); });
@@ -227,6 +238,54 @@
     });
     root.appendChild(add);
     if (root.closest('.pane')) root.closest('.pane').scrollTop = sy;
+  }
+
+  function drawListEditor(kind) {
+    var K = KINDS[kind], arr = cur[K.list];
+    var box = el('fieldset', K.cls); box.appendChild(el('legend', '', K.label + ' (' + arr.length + ')'));
+    arr.forEach(function (n, i) {
+      var row = el('div', K.row);
+      var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name');
+      nm.addEventListener('change', function () { draw(); });
+      var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description');
+      var top = el('div', 'top'); top.appendChild(nm);
+      top.appendChild(btn('✕', 'Remove ' + K.one, function () {
+        var used = cur.blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
+        if (used && !confirm((n.name || 'This ' + K.one) + ' is used in blocks. Remove anyway? (The name stays where it is used.)')) return;
+        cur.blocks.forEach(function (b) {
+          if (kind === 'loc' && b.locationId === n.id) b.locationName = n.name;
+          b.story.forEach(function (s) { if (s.npcId === n.id) s.npcName = n.name; if (s.locId === n.id) s.locName = n.name; });
+        });
+        arr.splice(i, 1); changed(true);
+      }, 'ghost rmsub'));
+      row.appendChild(top); row.appendChild(ds); box.appendChild(row);
+    });
+    box.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
+      arr.push({ id: newId(), name: '', description: '' }); changed(true);
+      var r = $('pEditor').querySelectorAll('.' + K.row + ' input'); if (r.length) r[r.length - 1].focus();
+    }, 'ghost addsub'));
+    return box;
+  }
+  function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  // Dropdown of people or locations, with "New …" at the end
+  function pickSelect(kind, value, fallbackName, onPick, firstLabel) {
+    var K = KINDS[kind], sel = el('select');
+    if (firstLabel != null) { var o0 = el('option', '', firstLabel); o0.value = ''; sel.appendChild(o0); }
+    cur[K.list].forEach(function (n) { var o = el('option', '', n.name || 'Unnamed ' + K.one); o.value = n.id; sel.appendChild(o); });
+    if (value && !findIn(kind, value)) { var ox = el('option', '', (fallbackName || 'Removed ' + K.one) + ' (not in list)'); ox.value = value; sel.insertBefore(ox, firstLabel != null ? sel.children[1] || null : sel.firstChild); }
+    var on = el('option', '', 'New ' + K.one + '…'); on.value = '__new'; sel.appendChild(on);
+    sel.value = value || '';
+    sel.onchange = function () {
+      var v = sel.value;
+      if (v === '__new') {
+        var name = prompt('Name of the new ' + K.one + ':');
+        if (!name || !name.trim()) { sel.value = value || ''; return; }
+        var n = { id: newId(), name: name.trim(), description: '' }; cur[K.list].push(n); v = n.id;
+        onPick(v); changed(true); return;
+      }
+      onPick(v);
+    };
+    return sel;
   }
 
   function drawBlock(b, i) {
@@ -249,7 +308,9 @@
     var ti = el('input', 'pbtitle'); ti.placeholder = 'e.g. Ambush at the bridge'; bindText(ti, b, 'title');
     ti.addEventListener('input', function () { lg.textContent = (i + 1) + '. ' + typeName(b) + (b.title ? ' – ' + b.title : ''); });
     g.appendChild(field('Title', ti));
-    var lo = el('input', 'ploc'); lo.placeholder = 'e.g. Old stone bridge, north road'; g.appendChild(field('Location', bindText(lo, b, 'location')));
+    var ls = pickSelect('loc', b.locationId, b.locationName, function (v) { b.locationId = v; b.locationName = nameOf('loc', v, ''); schedule(); }, '— no location —');
+    ls.classList.add('plocsel'); g.appendChild(field('Location', ls));
+    var ln = el('input', 'plocnote'); ln.placeholder = 'Details at this place (optional), e.g. north gate, at night'; var lnl = field('Location details', bindText(ln, b, 'locationNote')); lnl.classList.add('wide'); g.appendChild(lnl);
     var de = el('textarea', 'pdesc'); de.placeholder = 'What happens here …'; var dl = field('Description', bindText(de, b, 'description')); dl.classList.add('wide'); g.appendChild(dl);
     box.appendChild(g);
     if (hasMon(b.type)) box.appendChild(drawMonsters(b));
@@ -331,62 +392,56 @@
     return sec;
   }
 
-  function npcName(part) { var n = cur.npcs.filter(function (x) { return x.id === part.npcId; })[0]; return n ? (n.name || 'Unnamed person') : (part.npcName || 'Removed person'); }
+  function npcName(part) { return nameOf('npc', part.npcId, part.npcName); }
   function drawStory(b) {
     var sec = el('div', 'psec'); sec.appendChild(el('div', 'pshead', 'Story'));
-    sec.appendChild(el('p', 'hint', 'Text parts and people in the order they happen. People come from the People list above.'));
+    sec.appendChild(el('p', 'hint', 'Text, people and locations in the order they happen. People and locations come from the lists on the side.'));
     b.story.forEach(function (part, i) {
-      var row = el('div', 'ppart ' + (part.kind === 'npc' ? 'isnpc' : 'istext'));
+      var row = el('div', 'ppart ' + (part.kind === 'npc' ? 'isnpc' : part.kind === 'loc' ? 'isloc' : 'istext'));
       var top = el('div', 'top');
-      if (part.kind === 'npc') {
-        var sel = el('select'); sel.setAttribute('aria-label', 'Person');
-        cur.npcs.forEach(function (n) { var o = el('option', '', n.name || 'Unnamed person'); o.value = n.id; sel.appendChild(o); });
-        if (!cur.npcs.some(function (n) { return n.id === part.npcId; })) { var o = el('option', '', (part.npcName || 'Removed person') + ' (not in list)'); o.value = part.npcId || ''; sel.insertBefore(o, sel.firstChild); }
-        sel.value = part.npcId || '';
-        sel.onchange = function () { part.npcId = sel.value; part.npcName = npcName(part); schedule(); };
-        top.appendChild(el('span', 'ptag', 'Person'));
+      if (part.kind === 'npc' || part.kind === 'loc') {
+        var k = part.kind, idKey = k === 'npc' ? 'npcId' : 'locId', nmKey = k === 'npc' ? 'npcName' : 'locName';
+        top.appendChild(el('span', 'ptag', k === 'npc' ? 'Person' : 'Location'));
+        var sel = pickSelect(k, part[idKey], part[nmKey], function (v) { part[idKey] = v; part[nmKey] = nameOf(k, v, ''); schedule(); });
+        sel.setAttribute('aria-label', k === 'npc' ? 'Person' : 'Location');
         top.appendChild(sel);
       } else top.appendChild(el('span', 'ptag', 'Text'));
       top.appendChild(btn('▲', 'Move up', function () { move(b.story, i, -1); }));
       top.appendChild(btn('▼', 'Move down', function () { move(b.story, i, 1); }));
       top.appendChild(btn('✕', 'Remove part', function () { b.story.splice(i, 1); changed(true); }, 'ghost rmsub'));
       row.appendChild(top);
-      var ta = el('textarea'); ta.rows = 2; ta.placeholder = part.kind === 'npc' ? 'What this person does or says here …' : 'What happens …';
+      var ta = el('textarea'); ta.rows = 2; ta.placeholder = part.kind === 'npc' ? 'What this person does or says here …' : part.kind === 'loc' ? 'What happens at this place …' : 'What happens …';
       bindText(ta, part, 'text'); row.appendChild(ta);
       sec.appendChild(row);
     });
     var addRow = el('div', 'paddmon');
     addRow.appendChild(btn('+ Text', 'Add a text part', function () { b.story.push({ kind: 'text', text: '' }); changed(true); }, 'ghost paddtext'));
-    var ps = el('select', 'paddnpc'); ps.setAttribute('aria-label', 'Add a person');
-    var o0 = el('option', '', '+ Person…'); o0.value = ''; ps.appendChild(o0);
-    cur.npcs.forEach(function (n) { var o = el('option', '', n.name || 'Unnamed person'); o.value = n.id; ps.appendChild(o); });
-    var on = el('option', '', 'New person…'); on.value = '__new'; ps.appendChild(on);
-    ps.onchange = function () {
-      var v = ps.value; if (!v) return;
-      if (v === '__new') {
-        var name = prompt('Name of the new person:'); if (!name || !name.trim()) { ps.value = ''; return; }
-        var n = { id: newId(), name: name.trim(), description: '' }; cur.npcs.push(n); v = n.id;
-      }
-      var npc = cur.npcs.filter(function (x) { return x.id === v; })[0];
-      b.story.push({ kind: 'npc', npcId: v, npcName: npc ? npc.name : '', text: '' }); changed(true);
-    };
-    addRow.appendChild(ps);
+    ['npc', 'loc'].forEach(function (k) {
+      var ps = pickSelect(k, '', '', function (v) {
+        if (!v) return;
+        var part = k === 'npc' ? { kind: 'npc', npcId: v, npcName: nameOf('npc', v, ''), text: '' } : { kind: 'loc', locId: v, locName: nameOf('loc', v, ''), text: '' };
+        b.story.push(part); changed(true);
+      }, k === 'npc' ? '+ Person…' : '+ Location…');
+      ps.className = k === 'npc' ? 'paddnpc' : 'paddloc'; ps.setAttribute('aria-label', k === 'npc' ? 'Add a person' : 'Add a location');
+      addRow.appendChild(ps);
+    });
     sec.appendChild(addRow);
     return sec;
   }
 
   // ---- Read view ----
-  function txt(s) { return esc(s || '').replace(/\r?\n/g, '<br>'); }
+  function locHtml(b) {
+    if (!b.locationId && !b.locationName && !b.locationNote) return '';
+    var nm = b.locationId || b.locationName ? ql('loc', b.locationId || '', esc(nameOf('loc', b.locationId, b.locationName))) : '';
+    return '<p class="rloc"><b class="k">Location</b> ' + nm + (b.locationNote ? (nm ? ' – ' : '') + txtL(b.locationNote) : '') + '</p>';
+  }
   function readHtml(p) {
     var h = '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date ? '<div class="sub">' + esc(p.date) + '</div>' : '');
-    if (p.notes) h += '<p class="pnotes">' + txt(p.notes) + '</p>';
-    if (p.npcs.length) {
-      h += '<h3>People</h3><ul class="rnpcs">' + p.npcs.map(function (n) { return '<li><b>' + esc(n.name || 'Unnamed person') + '.</b> ' + txt(n.description) + '</li>'; }).join('') + '</ul>';
-    }
+    if (p.notes) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';
     p.blocks.forEach(function (b, i) {
       h += '<div class="rblock" data-type="' + esc(b.type) + '"><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3>';
-      if (b.location) h += '<p class="rloc"><b class="k">Location</b> ' + esc(b.location) + '</p>';
-      if (b.description) h += '<p>' + txt(b.description) + '</p>';
+      h += locHtml(b);
+      if (b.description) h += '<p>' + txtL(b.description) + '</p>';
       if (hasMon(b.type) && b.monsters.length) {
         var t = 0;
         h += '<ul class="rmons">' + b.monsters.map(function (m, j) { t += xpOf(m.data) * m.count; return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button> <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>'; }).join('') + '</ul>';
@@ -394,30 +449,63 @@
       }
       if (hasRid(b.type)) {
         var hints = b.riddle.hints.filter(function (x) { return String(x).trim(); });
-        if (hints.length) h += '<details class="rdet"><summary>Hints (' + hints.length + ')</summary><ol>' + hints.map(function (x) { return '<li>' + txt(x) + '</li>'; }).join('') + '</ol></details>';
-        if (b.riddle.solution) h += '<details class="rdet"><summary>Solution</summary><p>' + txt(b.riddle.solution) + '</p></details>';
+        if (hints.length) h += '<details class="rdet"><summary>Hints (' + hints.length + ')</summary><ol>' + hints.map(function (x) { return '<li>' + txtL(x) + '</li>'; }).join('') + '</ol></details>';
+        if (b.riddle.solution) h += '<details class="rdet"><summary>Solution</summary><p>' + txtL(b.riddle.solution) + '</p></details>';
       }
       if (hasStory(b.type) && b.story.length) {
         h += '<div class="rstory">' + b.story.map(function (s) {
-          if (s.kind === 'npc') return '<p class="rnpc"><b>' + esc(npcName(s)) + ':</b> ' + txt(s.text) + '</p>';
-          return '<p>' + txt(s.text) + '</p>';
+          if (s.kind === 'npc') return '<p class="rnpc">' + ql('npc', s.npcId || '', esc(nameOf('npc', s.npcId, s.npcName))) + ': ' + txtL(s.text) + '</p>';
+          if (s.kind === 'loc') return '<p class="rlocp">' + ql('loc', s.locId || '', esc(nameOf('loc', s.locId, s.locName))) + ': ' + txtL(s.text) + '</p>';
+          return '<p>' + txtL(s.text) + '</p>';
         }).join('') + '</div>';
       }
       h += '</div>';
     });
     return h;
   }
+  function sideHtml(p) {
+    var h = '';
+    ['npc', 'loc'].forEach(function (k) {
+      var K = KINDS[k], arr = p[K.list];
+      h += '<details class="rside" open><summary>' + K.label + ' (' + arr.length + ')</summary>';
+      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '" tabindex="0" title="Highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '') + '</li>'; }).join('') + '</ul>'
+        : '<p class="rempty">No ' + K.label.toLowerCase() + ' yet.</p>';
+      h += '</details>';
+    });
+    return h;
+  }
+  function clearMarks(rv) { [].forEach.call(rv.querySelectorAll('.hl,.hl-src'), function (x) { x.classList.remove('hl', 'hl-src'); }); }
   function drawRead() {
     var rv = $('pRead'); if (!rv || !cur) return;
-    rv.innerHTML = readHtml(cur);
-    [].forEach.call(rv.querySelectorAll('.rmon'), function (b) {
-      b.onclick = function () {
-        var li = b.parentNode, ex = li.querySelector('.sb');
+    rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><aside class="pside">' + sideHtml(cur) + '</aside></div>';
+    rv.onclick = function (e) {
+      var mon = e.target.closest('.rmon');
+      if (mon) {
+        var li = mon.parentNode, ex = li.querySelector('.sb');
         if (ex) { ex.remove(); return; }
-        var m = cur.blocks[Number(b.dataset.b)].monsters[Number(b.dataset.m)], d = el('div', 'sb');
-        d.innerHTML = statblockParts(m.data).html; li.appendChild(d);
-      };
-    });
+        var m = cur.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)], d = el('div', 'sb');
+        d.innerHTML = statblockParts(m.data).html; li.appendChild(d); return;
+      }
+      // Quicklink in the text -> mark the entry in the side list
+      var q = e.target.closest('.ql');
+      if (q) {
+        clearMarks(rv); q.classList.add('hl');
+        var it = rv.querySelector('.pside li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
+        if (it) { it.classList.add('hl'); it.closest('details').open = true; it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        return;
+      }
+      // Entry in the side list -> mark everywhere it appears (click again to clear)
+      var s = e.target.closest('.pside li[data-id]');
+      if (s) {
+        var on = s.classList.contains('hl-src'); clearMarks(rv);
+        if (on) return;
+        s.classList.add('hl', 'hl-src');
+        var hits = rv.querySelectorAll('.pmain .ql[data-k="' + s.dataset.k + '"][data-id="' + s.dataset.id + '"]');
+        [].forEach.call(hits, function (x) { x.classList.add('hl'); });
+        if (hits.length) hits[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    };
+    rv.onkeydown = function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pside li[data-id]')) { e.preventDefault(); e.target.click(); } };
   }
 
   // ---- Export / print ----
