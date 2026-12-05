@@ -145,7 +145,7 @@ async function openMonster(m) {
 
 // ---- Bridge for the viewer and the menu (classic scripts) ----
 const cloudListeners = [], prepListeners = [];
-let prepList = [];
+let prepList = [], prepSynced = false;
 function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
 function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
 window.ECCloud = {
@@ -183,6 +183,7 @@ window.ECCloud = {
   // Session preps: users/{uid}/preps/{prepId}
   preps: {
     onChange: fn => { prepListeners.push(fn); fn(prepList); },
+    synced: () => prepSynced,   // true once the list came from the server (not only from the local cache)
     save: async p => {
       if (!user || !friend) throw new Error('Only friends can store session preps in the cloud.');
       const data = JSON.parse(JSON.stringify(p));
@@ -379,7 +380,7 @@ onAuthStateChanged(auth, u => {
   document.body.classList.remove('is-admin', 'has-req');
   if ($('navReq')) $('navReq').textContent = '';
   monsters = []; notifyCloud();
-  prepList = []; notifyPreps();
+  prepList = []; prepSynced = false; notifyPreps();
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
@@ -397,7 +398,8 @@ onAuthStateChanged(auth, u => {
       checked = true;
     }, e => msg('Could not check access: ' + e.message)));
   }
-  extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'preps'), snap => {
+  extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'preps'), { includeMetadataChanges: true }, snap => {
+    prepSynced = !snap.metadata.fromCache;
     prepList = snap.docs.map(d => d.data().data).filter(Boolean).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     notifyPreps();
   }, e => console.warn('Session preps:', e.message)));

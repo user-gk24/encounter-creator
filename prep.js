@@ -50,7 +50,7 @@
     p.blocks.forEach(function (b) {
       var d = newBlock(b.type); Object.keys(d).forEach(function (k) { if (b[k] == null) b[k] = d[k]; });
       b.riddle.hints = b.riddle.hints || []; b.riddle.solution = b.riddle.solution || '';
-      b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; });
+      b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; x.size = ['s', 'm', 'l', 'full'].indexOf(x.size) > -1 ? x.size : 'm'; });
       b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
       b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
       // Old free-text locations become entries of the location list
@@ -73,26 +73,111 @@
     return cloudPreps.map(function (p) { return { where: 'cloud', p: p }; }).concat(local.map(function (p) { return { where: 'local', p: p }; }));
   }
   var cur = null, curWhere = null, mode = lsGet('ec-prep-mode') === 'read' ? 'read' : 'edit';
-  var saveTimer = null;
+  var saveTimer = null, retryT = null;
+  // Save bookkeeping: base = "updated" of the version this tab started from,
+  // seq/savedSeq = edit counter (dirty while they differ)
+  var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
   function msg(t) { $('pMsg').textContent = t || ''; }
-  function persistNow() {
-    clearTimeout(saveTimer); saveTimer = null;
-    if (!cur) return Promise.resolve();
-    cur.updated = Date.now();
-    lsSet('ec-prep-draft', JSON.stringify({ where: curWhere, prep: cur }));   // crash protection until saved
-    if (curWhere === 'cloud' && cloudOK()) {
-      lsSet('ec-prep-last', 'cloud:' + cur.id);
-      return window.ECCloud.preps.save(cur).then(function () { lsSet('ec-prep-draft', ''); msg('Saved to the cloud.'); }).catch(function (e) { msg('Saving failed: ' + e.message); });
-    }
-    var i = local.findIndex(function (p) { return p.id === cur.id; });
-    var copy = JSON.parse(JSON.stringify(cur));
-    if (i < 0) local.unshift(copy); else local[i] = copy;
-    if (curWhere === 'cloud') curWhere = 'local';   // not allowed in the cloud (any more): keep it here
-    saveLocalAll(); lsSet('ec-prep-draft', ''); lsSet('ec-prep-last', 'local:' + cur.id); msg('Saved in this browser.');
-    return Promise.resolve();
+  function dirty() { return seq !== savedSeq; }
+  function cloudSynced() { return !!(window.ECCloud && window.ECCloud.preps && (!window.ECCloud.preps.synced || window.ECCloud.preps.synced())); }
+  function hhmm() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function setStatus(t, cls) { stat = [t, cls || '']; var e = $('pWhere'); if (e) { e.textContent = t; e.className = 'pwhere ' + (cls || ''); } }
+  function idleStatus() { return curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'; }
+
+  // ---- Drafts: every unsaved state is kept in this browser until it is safely stored ----
+  function drafts() { try { return JSON.parse(lsGet('ec-prep-drafts')) || {}; } catch (e) { return {}; } }
+  function setDraft(p, where, b) { var d = drafts(); d[p.id] = { where: where, base: b, prep: p, at: Date.now() }; lsSet('ec-prep-drafts', JSON.stringify(d)); }
+  function clearDraft(id, upd) { var d = drafts(); if (d[id] && (upd == null || (d[id].prep.updated || 0) <= upd)) { delete d[id]; lsSet('ec-prep-drafts', JSON.stringify(d)); } }
+
+  // ---- Version history (IndexedDB, this browser only) ----
+  var HIST_MAX = 40, histAt = {};
+  function histDB() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error('no IndexedDB'));
+      var r = indexedDB.open('ec-prep-history', 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore('v', { keyPath: 'k', autoIncrement: true }); };
+      r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); };
+    });
   }
-  function schedule() { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 900); }
-  window.addEventListener('pagehide', function () { if (saveTimer) persistNow(); });
+  function histAll(pid) {
+    return histDB().then(function (db) { return new Promise(function (res) {
+      var out = [], q = db.transaction('v').objectStore('v').openCursor();
+      q.onsuccess = function () { var c = q.result; if (!c) return res(out); if (!pid || (c.value.prep && c.value.prep.id === pid)) out.push(c.value); c.continue(); };
+      q.onerror = function () { res(out); };
+    }); }).catch(function () { return []; });
+  }
+  function histAdd(p, why, force) {
+    if (!p || !p.id) return Promise.resolve();
+    var now = Date.now();
+    if (!force && histAt[p.id] && now - histAt[p.id] < 3 * 60000) return Promise.resolve();   // at most every 3 minutes
+    histAt[p.id] = now;
+    var rec = { at: now, why: why || '', prep: JSON.parse(JSON.stringify(p)) };
+    return histDB().then(function (db) { return new Promise(function (res) {
+      var tx = db.transaction('v', 'readwrite'), st = tx.objectStore('v'); st.add(rec);
+      var mine = [], q = st.openCursor();
+      q.onsuccess = function () { var c = q.result; if (!c) { mine.sort(function (a, b) { return b.at - a.at; }); mine.slice(HIST_MAX).forEach(function (x) { st.delete(x.k); }); return; } if (c.value.prep && c.value.prep.id === p.id) mine.push(c.value); c.continue(); };
+      tx.oncomplete = res; tx.onerror = res;
+    }); }).catch(function () {});
+  }
+
+  function persistNow() {
+    clearTimeout(saveTimer); saveTimer = null; clearTimeout(retryT); retryT = null;
+    if (!cur || !dirty()) return Promise.resolve();
+    cur.updated = Math.max(Date.now(), base + 1);
+    var snap = JSON.parse(JSON.stringify(cur)), where = curWhere, mySeq = seq;
+    setDraft(snap, where, base);   // crash / connection protection until saved
+    if (where !== 'cloud') {
+      var i = local.findIndex(function (p) { return p.id === snap.id; });
+      if (i < 0) local.unshift(snap); else local[i] = snap;
+      saveLocalAll(); base = snap.updated; savedSeq = mySeq; clearDraft(snap.id, snap.updated);
+      lsSet('ec-prep-last', 'local:' + snap.id); histAdd(snap, 'saved');
+      setStatus('Saved in this browser', 'ok');
+      return Promise.resolve();
+    }
+    lsSet('ec-prep-last', 'cloud:' + snap.id);
+    // Never switch to "this browser" silently: wait for the cloud and try again
+    if (!cloudOK() || !cloudSynced()) { setStatus('Not in the cloud yet – waiting for login/connection (kept safe in this browser)', 'warn'); return Promise.resolve(); }
+    if (saving) { saveTimer = setTimeout(persistNow, 700); return Promise.resolve(); }
+    var fresh = cloudPreps.filter(function (p) { return p.id === snap.id; })[0];
+    if (fresh && (fresh.updated || 0) > base) return conflictCopy(fresh);
+    saving = true; base = snap.updated; setStatus('Saving …', '');
+    return window.ECCloud.preps.save(snap).then(function () {
+      saving = false; if (seq === mySeq) savedSeq = mySeq;
+      clearDraft(snap.id, snap.updated); histAdd(snap, 'saved');
+      if (dirty()) saveTimer = setTimeout(persistNow, 700); else setStatus('Saved in the cloud · ' + hhmm(), 'ok');
+    }).catch(function (e) {
+      saving = false;
+      setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
+      retryT = setTimeout(persistNow, 15000);
+    });
+  }
+  // The cloud version was changed somewhere else (other device / other tab) while this one has
+  // unsaved changes: keep both – the changes here become a separate copy.
+  function conflictCopy(fresh) {
+    var mine = JSON.parse(JSON.stringify(cur)), oldId = mine.id;
+    histAdd(mine, 'conflict', true);
+    mine.id = newId(); mine.title = (mine.title || 'Untitled session') + ' (my changes ' + hhmm() + ')'; mine.updated = Date.now();
+    clearDraft(oldId);
+    cur = mine; base = 0; setDraft(mine, 'cloud', 0);
+    saving = true;
+    return window.ECCloud.preps.save(mine).then(function () {
+      saving = false; base = mine.updated; savedSeq = seq; clearDraft(mine.id, mine.updated);
+      lsSet('ec-prep-last', 'cloud:' + mine.id); draw(); drawList();
+      setStatus('Saved in the cloud · ' + hhmm(), 'ok');
+      alert('"' + (fresh.title || 'Untitled session') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.title + '".');
+    }).catch(function (e) {
+      saving = false; setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
+      retryT = setTimeout(persistNow, 15000);
+    });
+  }
+  function schedule() { seq++; clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 900); }
+  function pending() { return !!cur && dirty(); }
+  window.addEventListener('pagehide', function () { if (pending()) persistNow(); });
+  window.addEventListener('beforeunload', function (e) {
+    if (!pending()) return;
+    persistNow();
+    e.preventDefault(); e.returnValue = '';   // the browser asks "Leave site?" – the changes are kept in this browser anyway
+  });
 
   // ---- List of session preps ----
   var listCollapsed = lsGet('ec-plist-collapsed') === '1';
@@ -119,11 +204,12 @@
   $('pListToggle').onclick = function () { listCollapsed = !listCollapsed; lsSet('ec-plist-collapsed', listCollapsed ? '1' : '0'); drawList(); };
   $('pSearch').oninput = drawList;
   function openPrep(p, where) {
-    if (saveTimer) persistNow();
+    if (pending()) persistNow();
     if (!cur || cur.id !== p.id) { openB = {}; openE = {}; }
     cur = normalize(JSON.parse(JSON.stringify(p))); curWhere = where;
+    base = cur.updated || 0; seq = savedSeq = 0; setStatus(idleStatus(), '');
     lsSet('ec-prep-last', where + ':' + cur.id);
-    if (refreshMonsters()) schedule();
+    refreshMonsters();   // only for the display – saved with the next real change
     draw(); drawList(); msg('');
   }
   function deletePrep(p, where) {
@@ -132,20 +218,21 @@
     setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, p.id)) ECImages.remove(id); }); }, 0);
     if (where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
     else { local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll(); }
-    if (cur && cur.id === p.id) { clearTimeout(saveTimer); saveTimer = null; cur = null; lsSet('ec-prep-draft', ''); draw(); }
+    if (p.id) clearDraft(p.id);
+    if (cur && cur.id === p.id) { clearTimeout(saveTimer); saveTimer = null; cur = null; seq = savedSeq = 0; draw(); }
     drawList();
   }
   function moveToCloud(p) {
     var src = cur && cur.id === p.id ? cur : p;
     Promise.all(allImageIds(src).map(function (id) { return ECImages.toCloud(id); })).then(function () { return window.ECCloud.preps.save(src); }).then(function () {
       local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll();
-      if (cur && cur.id === p.id) curWhere = 'cloud';
+      if (cur && cur.id === p.id) { curWhere = 'cloud'; base = src.updated || 0; savedSeq = seq; setStatus(idleStatus(), 'ok'); }
       msg('Moved to the cloud.'); drawList(); draw();
     }).catch(function (e) { alert('Could not move: ' + e.message); });
   }
   $('pNew').onclick = function () {
-    if (saveTimer) persistNow();
-    cur = newPrep(); curWhere = cloudOK() ? 'cloud' : 'local';
+    if (pending()) persistNow();
+    cur = newPrep(); curWhere = cloudOK() ? 'cloud' : 'local'; base = 0; seq = 1; savedSeq = 0;
     cur.blocks.push(newBlock('story'));
     mode = 'edit'; lsSet('ec-prep-mode', 'edit');
     persistNow(); draw(); drawList();
@@ -219,7 +306,8 @@
     }
     bar.appendChild(btn('Export JSON', 'Download this session prep as a JSON file', exportPrep));
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
-    bar.appendChild(el('span', 'pwhere', curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'));
+    bar.appendChild(btn('Versions', 'Earlier versions of this session prep (stored in this browser)', showVersions));
+    var wh = el('span', 'pwhere ' + stat[1], stat[0] || idleStatus()); wh.id = 'pWhere'; bar.appendChild(wh);
     root.appendChild(bar);
     if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); return; }
 
@@ -343,7 +431,7 @@
     var where = imgWhere();
     files.reduce(function (pr, f) {
       return pr.then(function () {
-        return ECImages.fromFile(f).then(function (rec) { return ECImages.put(rec, where).then(function (id) { b.images.push({ id: id, caption: f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : '', w: rec.w, h: rec.h }); changed(true); }); });
+        return ECImages.fromFile(f).then(function (rec) { return ECImages.put(rec, where).then(function (id) { b.images.push({ id: id, caption: f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : '', w: rec.w, h: rec.h, size: 'm' }); changed(true); }); });
       });
     }, Promise.resolve()).then(function () { msg('Image added.'); }).catch(function (e) { msg(''); alert('Could not add image: ' + e.message); });
   }
@@ -364,6 +452,10 @@
       f.appendChild(bt);
       var cap = el('input', 'pcap'); cap.placeholder = 'Caption (optional)'; bindText(cap, x, 'caption'); f.appendChild(cap);
       var tools = el('div', 'ptools');
+      var sz = el('select', 'psize'); sz.setAttribute('aria-label', 'Size in read mode'); sz.title = 'Size in read mode';
+      [['s', 'Small'], ['m', 'Medium'], ['l', 'Large'], ['full', 'Full width']].forEach(function (o) { var op = el('option', '', o[1]); op.value = o[0]; sz.appendChild(op); });
+      sz.value = x.size || 'm'; sz.onchange = function () { x.size = sz.value; schedule(); };
+      tools.appendChild(sz);
       tools.appendChild(btn('◀', 'Move left', function () { move(b.images, i, -1); }));
       tools.appendChild(btn('▶', 'Move right', function () { move(b.images, i, 1); }));
       tools.appendChild(btn('✕', 'Remove image', function () {
@@ -522,7 +614,7 @@
       h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
       h += locHtml(b);
       if (b.description) h += '<p>' + txtL(b.description) + '</p>';
-      if (b.images.length) h += '<div class="rimgs">' + b.images.map(function (x) { return '<figure class="rimg"><button type="button" class="rimgbtn" data-img="' + esc(x.id) + '" data-cap="' + esc(x.caption) + '" title="Open large"><img data-img="' + esc(x.id) + '" alt="' + esc(x.caption || 'Image') + '"></button>' + (x.caption ? '<figcaption>' + esc(x.caption) + '</figcaption>' : '') + '</figure>'; }).join('') + '</div>';
+      if (b.images.length) h += '<div class="rimgs">' + b.images.map(function (x) { return '<figure class="rimg sz-' + esc(x.size || 'm') + '"><button type="button" class="rimgbtn" data-img="' + esc(x.id) + '" data-cap="' + esc(x.caption) + '" title="Open large"><img data-img="' + esc(x.id) + '" alt="' + esc(x.caption || 'Image') + '"></button>' + (x.caption ? '<figcaption>' + esc(x.caption) + '</figcaption>' : '') + '</figure>'; }).join('') + '</div>';
       if (hasMon(b.type) && b.monsters.length) {
         var t = 0;
         h += '<ul class="rmons">' + b.monsters.map(function (m, j) { t += xpOf(m.data) * m.count; return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button> <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>'; }).join('') + '</ul>';
@@ -682,31 +774,98 @@
     if (hit) openPrep(hit.p, hit.where);
   }
   function hookCloud() {
-    window.ECCloud.onChange(function () { if (refreshMonsters()) { schedule(); if (mode === 'read') drawRead(); else draw(); } });
+    // monster copies are refreshed for the display only (no save without a real change)
+    window.ECCloud.onChange(function () { if (refreshMonsters()) { if (mode === 'read') drawRead(); else draw(); } });
     if (window.ECCloud.preps) window.ECCloud.preps.onChange(function (list) {
       cloudPreps = list.map(normalize);
-      if (cur && curWhere === 'cloud') {
+      var synced = cloudSynced() && cloudOK();
+      if (cur && curWhere === 'cloud' && synced) {
         var fresh = cloudPreps.filter(function (p) { return p.id === cur.id; })[0];
-        // changed on another device and nothing pending here
-        if (fresh && !saveTimer && (fresh.updated || 0) > (cur.updated || 0)) { cur = JSON.parse(JSON.stringify(fresh)); draw(); }
+        if (fresh && (fresh.updated || 0) > base) {
+          if (!dirty() && !saving) {   // changed on another device, nothing pending here: show the new version
+            histAdd(cur, 'replaced by a newer cloud version', true);
+            cur = JSON.parse(JSON.stringify(fresh)); base = cur.updated || 0; setStatus(idleStatus(), '');
+            if (mode === 'read') drawRead(); else draw();
+          } else if (!saving) persistNow();   // -> keeps both versions
+        } else if (dirty() && !saving && !saveTimer) persistNow();   // was waiting for the cloud
       }
+      if (synced) restoreDrafts();
       if (!cur) restoreLast();
       drawList();
     });
     drawList();
   }
-  if (window.ECCloud) hookCloud(); else window.addEventListener('ec-cloud-ready', hookCloud, { once: true });
 
-  // Unsaved edits from a crash
-  (function () {
-    var raw = lsGet('ec-prep-draft'); if (!raw) return;
-    try {
-      var d = JSON.parse(raw); if (!d || !d.prep) return;
-      cur = normalize(d.prep); curWhere = d.where === 'cloud' ? 'cloud' : 'local';
-      setTimeout(function () { msg('Restored unsaved changes to "' + (cur.title || 'Untitled session') + '".'); }, 0);
-      schedule();
-    } catch (e) {}
-  })();
+  // Unsaved changes from an earlier visit (crash, closed tab, no connection, logged out …)
+  var restoring = false, restoreAgain = false;
+  function restoreDrafts() {
+    if (restoring) { restoreAgain = true; return; } restoring = true; restoreAgain = false;
+    var d = drafts(), old = lsGet('ec-prep-draft');
+    if (old) { try { var o = JSON.parse(old); if (o && o.prep && o.prep.id && !d[o.prep.id]) d[o.prep.id] = { where: o.where === 'cloud' ? 'cloud' : 'local', base: null, prep: o.prep, at: o.prep.updated || 0 }; } catch (e) {} lsSet('ec-prep-draft', ''); lsSet('ec-prep-drafts', JSON.stringify(d)); }
+    var jobs = Object.keys(d).map(function (id) {
+      var x = d[id], p = normalize(x.prep);
+      if (cur && cur.id === id && dirty()) return null;            // being edited right now
+      var isCloud = x.where === 'cloud';
+      if (isCloud && !(cloudOK() && cloudSynced())) return null;    // later, when the cloud is there
+      var have = (isCloud ? cloudPreps : local).filter(function (q) { return q.id === id; })[0];
+      var hu = have ? (have.updated || 0) : 0, du = p.updated || 0;
+      if (have && du <= hu) { histAdd(p, 'old draft', true); clearDraft(id); return null; }   // already saved
+      var b = x.base == null ? hu : x.base;
+      if (have && hu > b) {    // somebody saved in between: keep both
+        histAdd(p, 'draft (conflict)', true);
+        p.id = newId(); p.title = (p.title || 'Untitled session') + ' (unsaved changes ' + new Date(x.at || du).toLocaleString() + ')';
+      }
+      p.updated = Date.now();
+      var done = isCloud ? window.ECCloud.preps.save(p) : Promise.resolve((function () { var i = local.findIndex(function (q) { return q.id === p.id; }); if (i < 0) local.unshift(p); else local[i] = p; saveLocalAll(); })());
+      return done.then(function () {
+        clearDraft(id);
+        if (cur && cur.id === p.id && !dirty()) { cur = JSON.parse(JSON.stringify(p)); base = p.updated; draw(); }
+        return p.title || 'Untitled session';
+      }).catch(function () { return null; });
+    }).filter(Boolean);
+    Promise.all(jobs).then(function (names) {
+      restoring = false; names = names.filter(Boolean);
+      if (restoreAgain) restoreDrafts();
+      if (names.length) { msg('Restored unsaved changes: ' + names.join(', ') + '.'); drawList(); }
+    });
+  }
+  if (window.ECCloud) hookCloud(); else window.addEventListener('ec-cloud-ready', hookCloud, { once: true });
+  restoreDrafts();   // local ones right away, cloud ones when the cloud list is there
+
+  // ---- Versions dialog ----
+  function showVersions() {
+    if (!cur) return;
+    var id = cur.id;
+    histAll(id).then(function (list) {
+      list.sort(function (a, b) { return b.at - a.at; });
+      var dl = el('dialog', 'cdialog pver');
+      dl.appendChild(el('h3', '', 'Earlier versions'));
+      dl.appendChild(el('p', 'hint', 'Stored automatically in this browser (at most every 3 minutes, last ' + HIST_MAX + '). Restoring keeps the current state as a version too.'));
+      var ul = el('ul', 'pverlist');
+      if (!list.length) ul.appendChild(el('li', 'empty', 'No earlier versions yet.'));
+      list.forEach(function (v) {
+        var li = el('li'), p = v.prep;
+        var n = (p.blocks || []).length, words = JSON.stringify(p).length;
+        li.appendChild(el('b', '', new Date(v.at).toLocaleString()));
+        li.appendChild(el('span', '', ' · ' + n + ' block' + (n === 1 ? '' : 's') + ' · ' + Math.round(words / 1000) + ' kB' + (v.why ? ' · ' + v.why : '')));
+        li.appendChild(btn('Restore', 'Make this the current version', function () {
+          if (!confirm('Restore the version from ' + new Date(v.at).toLocaleString() + '?')) return;
+          histAdd(cur, 'before restore', true);
+          var keep = cur.updated; cur = normalize(JSON.parse(JSON.stringify(p))); cur.id = id; cur.updated = keep;
+          seq++; persistNow(); dl.close(); draw(); drawList(); msg('Version restored.');
+        }));
+        li.appendChild(btn('Download', 'Download this version as JSON', function () {
+          var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
+          a.download = (p.title || 'session') + ' ' + new Date(v.at).toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'; a.click();
+        }));
+        ul.appendChild(li);
+      });
+      dl.appendChild(ul);
+      var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', '', 'Close')); dl.appendChild(f);
+      dl.addEventListener('close', function () { dl.remove(); });
+      document.body.appendChild(dl); dl.showModal();
+    });
+  }
 
   window.Prep = { importPreps: importPreps, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
   if (!cur) restoreLast();

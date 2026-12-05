@@ -489,3 +489,21 @@ body.lbox-open{overflow:hidden}
 .lbar button{color:#fff;border-color:#888;padding:5px 12px}
 .lbar .lclose{background:var(--accent);border-color:var(--accent)}
 @media print{.pread .rimgbtn img{max-width:100%;max-height:none}.lbox{display:none!important}.pimgsec .paddmon{display:none}}
+
+/* Image sizes in read mode (resolution stays the same) */
+.pread .rimg.sz-s .rimgbtn img{max-width:min(100%,300px);max-height:200px}
+.pread .rimg.sz-m .rimgbtn img{max-width:min(100%,520px);max-height:320px}
+.pread .rimg.sz-l .rimgbtn img{max-width:min(100%,900px);max-height:680px}
+.pread .rimg.sz-full{flex-basis:100%;width:100%}
+.pread .rimg.sz-full .rimgbtn{width:100%}
+.pread .rimg.sz-full .rimgbtn img{width:100%;max-width:100%;max-height:none;height:auto}
+.pimg .ptools .psize{flex:1;width:auto;min-width:0;padding:2px 4px;font-size:.8rem}
+/* Session prep: save status + versions */
+.pwhere.ok{color:var(--mute)}
+.pwhere.warn{color:#e0a030;font-weight:600}
+.pwhere.bad{color:#e05a4a;font-weight:600}
+.pver{max-width:560px;width:92vw}
+.pver h3{margin:0 0 6px}
+.pverlist{list-style:none;margin:10px 0;padding:0;max-height:55vh;overflow:auto}
+.pverlist li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
+.pverlist li span{flex:1;color:var(--mute);font-size:.9em}
