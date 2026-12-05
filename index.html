@@ -21,6 +21,7 @@
 <label class="navsw"><input type="checkbox" id="swapToggle"> Viewer on the left</label>
 <div id="splitNote" class="dnote" hidden>Split screen needs a wider window.</div>
 <div class="dsec">Settings</div>
+<label class="navsel">Stat block style<select id="styleSel"><option value="2024">2024 (Monster Manual 2024 / SRD 5.2)</option><option value="2014">2014 (classic)</option></select></label>
 <div id="settingsSlot"></div>
 </nav>
 <div id="ws" class="ws">
@@ -31,7 +32,7 @@
 <div class="crow"><b>My monsters</b><span class="out-only"><button type="button" id="cloudLogin">Log in with Google</button></span><span class="in-only">Logged in as <span id="cloudUser"></span> · <button type="button" class="link" id="cloudLogout">Log out</button></span></div>
 <div class="in-only">
 <div class="crow"><button type="button" id="cloudSave">Save to cloud</button><button type="button" class="ghost" id="cloudSaveNew">Save as copy</button><button type="button" class="ghost" id="cloudNew">New monster</button><button type="button" class="ghost" id="cloudBulk">Upload JSON files…</button><input type="file" id="cloudBulkFile" accept=".json,application/json" multiple hidden></div>
-<div class="crow cur-row"><div id="cloudCurrent" class="cur">New monster (not saved yet)</div><button type="button" class="link" id="listToggle" aria-controls="cloudListWrap">Hide list ▴</button></div>
+<div class="crow cur-row"><div id="cloudCurrent" class="cur">New monster (not saved yet)</div><span class="lright"><label class="srdf" title="Show monsters imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link" id="listToggle" aria-controls="cloudListWrap">Hide list ▴</button></span></div>
 <div id="cloudListWrap">
 <input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters">
 <ul id="cloudList"></ul>
@@ -43,9 +44,10 @@
 <form id="f" onsubmit="return false" autocomplete="off">
 <fieldset><legend>Basics</legend><div class="grid">
 <label class="wide">Name<input id="name" placeholder="e.g. Ember Wyrmling"></label>
-<label>Size<select id="size"><option>Tiny</option><option>Small</option><option selected>Medium</option><option>Large</option><option>Huge</option><option>Gargantuan</option></select></label>
+<label>Size<select id="size"><option>Tiny</option><option>Small</option><option selected>Medium</option><option>Large</option><option>Huge</option><option>Gargantuan</option><option>Medium or Small</option></select></label>
 <label>Type<select id="type"></select></label>
 <label>Subtype (optional)<input id="subtype" placeholder="e.g. goblinoid"></label>
+<label>Swarm of (optional)<select id="swarm"><option value="">Not a swarm</option><option>Tiny</option><option>Small</option><option>Medium</option><option>Large</option><option>Huge</option></select></label>
 <label>Alignment<select id="align"></select></label>
 <label>Initiative<input id="initiative" placeholder="e.g. +4 or 15"></label>
 <label>Armor Class<input id="ac" placeholder="e.g. 15 (natural armor)"></label>
@@ -57,17 +59,20 @@
 <fieldset><legend>Ability scores</legend><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(80px,1fr))">
 <label>STR<input type="number" id="str" placeholder="10"></label><label>DEX<input type="number" id="dex" placeholder="10"></label><label>CON<input type="number" id="con" placeholder="10"></label>
 <label>INT<input type="number" id="int" placeholder="10"></label><label>WIS<input type="number" id="wis" placeholder="10"></label><label>CHA<input type="number" id="cha" placeholder="10"></label>
-</div></fieldset>
+</div><label class="chk"><input type="checkbox" id="incomplete"> Ability scores incomplete (shows a warning on the stat block)</label></fieldset>
 <fieldset><legend>Details</legend><div class="grid">
 <details class="fold wide" open><summary>Saving throw proficiencies</summary><div class="chips" id="saves"></div></details>
-<details class="fold wide" open><summary>Skill proficiencies</summary><div class="chips" id="skills"></div></details>
+<details class="fold wide" open><summary>Skill proficiencies <span class="hint">(click again for expertise ×2)</span></summary><div class="chips" id="skills"></div></details>
+<details class="fold wide" id="customFold"><summary>Custom save &amp; skill values (optional)</summary><p class="hint">Replaces the calculated bonus, e.g. for auras or special cases. A custom save is shown even if not proficient. Leave empty to calculate.</p><div class="cgrid" id="customSaves"></div><div class="cgrid" id="customSkills"></div></details>
 <div class="fld"><span>Damage vulnerabilities</span><div class="ms" id="vuln"></div></div>
 <div class="fld"><span>Damage resistances</span><div class="ms" id="res"></div></div>
 <div class="fld"><span>Damage immunities</span><div class="ms" id="imm"></div></div>
 <div class="fld"><span>Condition immunities</span><div class="ms" id="cimm"></div></div>
 <label>Senses<input id="senses" placeholder="e.g. darkvision 60 ft., passive Perception 14"></label>
 <label>Languages<input id="langs" placeholder="e.g. Common, Draconic"></label>
+<label>Gear (optional)<input id="gear" placeholder="e.g. Chain Shirt, Mace"></label>
 <label>Challenge rating<select id="cr"></select></label>
+<label>XP in lair (optional)<input type="number" id="xplair" min="0" placeholder="e.g. 7200"></label>
 <label>Proficiency bonus<input id="pb" readonly></label>
 </div></fieldset>
 <div id="sections"></div>
@@ -82,7 +87,7 @@
 <section id="view-viewer" class="pane" aria-label="Viewer" hidden>
 <div class="viewer">
 <section class="cloud vlist" aria-label="My monsters">
-<div class="crow"><b>My monsters</b><button type="button" class="link vltoggle" id="vListToggle" aria-controls="vListWrap">Hide list ▴</button></div>
+<div class="crow"><b>My monsters</b><span class="lright"><label class="srdf" title="Show monsters imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link vltoggle" id="vListToggle" aria-controls="vListWrap">Hide list ▴</button></span></div>
 <div id="vListWrap">
 <input id="vSearch" placeholder="Search monsters..." aria-label="Search monsters" autocomplete="off">
 <ul id="vList"></ul>
@@ -116,6 +121,7 @@
 <script src="autosave.js"></script>
 <script src="viewer.js"></script>
 <script src="ui.js"></script>
+<script src="formats.js"></script>
 <script type="module" src="cloud.js"></script>
 </body>
 </html>

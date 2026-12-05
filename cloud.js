@@ -104,7 +104,7 @@ function setCurrent(id, name) {
 function renderList() {
   const filter = $('cloudSearch').value.trim().toLowerCase();
   const list = $('cloudList');
-  const items = monsters.filter(m => !filter || (m.name || '').toLowerCase().includes(filter));
+  const items = monsters.filter(m => (!filter || (m.name || '').toLowerCase().includes(filter)) && (window.showSrd !== false || !m.source));
   list.innerHTML = '';
   if (!items.length) { list.innerHTML = '<li class="empty">' + (monsters.length ? 'No match.' : 'No monsters saved yet.') + '</li>'; return; }
   for (const m of items) {
@@ -115,6 +115,7 @@ function renderList() {
     open.innerHTML = '<b></b> <span></span>';
     open.querySelector('b').textContent = m.name || 'Unnamed';
     open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
+    if (m.source) { const bd = document.createElement('i'); bd.className = 'srdb'; bd.textContent = m.source; open.appendChild(bd); }
     open.onclick = () => openMonster(m);
     const del = document.createElement('button');
     del.type = 'button'; del.className = 'ghost del'; del.textContent = 'Delete';
@@ -150,7 +151,24 @@ window.ECCloud = {
   loggedIn: () => !!user,
   currentId: () => currentId,
   onChange: fn => { cloudListeners.push(fn); },
-  open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); }
+  open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); },
+  isFriend: () => !!user && friend,
+  // Save many stat blocks (used by the import dialog)
+  saveMany: async (list, opts = {}) => {
+    if (!user || !friend) throw new Error('Only friends can store encounters.');
+    const have = new Set(monsters.map(m => (m.name || '').toLowerCase()));
+    let saved = 0, skipped = 0, done = 0;
+    for (let i = 0; i < list.length; i += 10) {
+      await Promise.all(list.slice(i, i + 10).map(async data => {
+        const nm = (data.basic.name || 'Unnamed').toLowerCase();
+        if (opts.skipExisting && have.has(nm)) skipped++;
+        else { await writeMonster(data, null); have.add(nm); saved++; }
+        done++; opts.onProgress?.(done, list.length);
+      }));
+    }
+    msg('Saved ' + saved + ' monster(s) to the cloud' + (skipped ? ', skipped ' + skipped : '') + '.');
+    return { saved, skipped };
+  }
 };
 window.dispatchEvent(new Event('ec-cloud-ready'));
 
@@ -158,7 +176,7 @@ function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR 
 
 // Writes a monster to the cloud (new if id is empty) and returns its id
 async function writeMonster(data, id) {
-  const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), data, updated: serverTimestamp() };
+  const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), source: data.source || '', data, updated: serverTimestamp() };
   const col = collection(db, 'users', user.uid, 'monsters');
   const existing = monsters.find(m => m.id === id);
   if (id) {
@@ -221,6 +239,7 @@ function clearForm() {
   $('f').reset();
   SECS.forEach(s => { $('list-' + s.id).innerHTML = ''; });
   ['vuln', 'res', 'imm', 'cimm'].forEach(id => setMultiChecks(id, []));
+  window.__ecSource = '';
   render(); setCurrent(null); renderList();
   window.AutoSave?.markClean();
 }
@@ -291,7 +310,8 @@ $('cloudNew').onclick = () => {
 };
 $('cloudSearch').oninput = renderList;
 $('cloudBulk').onclick = () => $('cloudBulkFile').click();
-$('cloudBulkFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) bulkImport(fs); };
+$('cloudBulkFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { if (!friend) { popup('Sorry, only friends can store encounters.'); return; } ECImport.handleFiles(fs, 'cloud').catch(err => alert('Import failed: ' + err.message)); } };
+window.addEventListener('ec-srd-filter', () => renderList());
 // Stop these controls from triggering the form's re-render listeners
 box.addEventListener('input', e => e.stopPropagation());
 box.addEventListener('change', e => e.stopPropagation());

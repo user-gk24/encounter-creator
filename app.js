@@ -30,16 +30,28 @@ fillSelect('hitdie',['d4','d6','d8','d10','d12','d20']);
 // Multi-select dropdowns with checkboxes
 function buildMulti(id,opts){
   var box=$(id);
-  box.innerHTML='<details><summary class="empty">None</summary><div class="panel">'+opts.map(function(o){return'<label><input type="checkbox" value="'+esc(o)+'"><span>'+esc(o)+'</span></label>'}).join('')+'</div></details>';
+  box.innerHTML='<details><summary class="empty">None</summary><div class="panel">'+opts.map(function(o){return'<label><input type="checkbox" value="'+esc(o)+'"><span>'+esc(o)+'</span></label>'}).join('')
+    +'<div class="addc"><input placeholder="Add custom…" aria-label="Add a custom entry"><button type="button" class="ghost">Add</button></div></div></details>';
   var d=box.querySelector('details'),sum=box.querySelector('summary');
+  var ai=box.querySelector('.addc input'),ab=box.querySelector('.addc button');
+  var addIt=function(){var v=ai.value.trim();if(!v)return;addCustomOption(id,v,true);ai.value='';box.dispatchEvent(new Event('change',{bubbles:true}))};
+  ab.onclick=addIt;ai.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addIt()}});
   box.addEventListener('change',function(){
     var v=multiValue(id);
     sum.textContent=v.length?v.join(', '):'None';
     sum.className=v.length?'':'empty';
   });
 }
+// Custom (free text) entries in a multi-select, e.g. "Charmed (except from its vampire master)"
+function addCustomOption(id,v,checked){
+  var panel=$(id).querySelector('.panel'),ex=[].filter.call(panel.querySelectorAll('input[type=checkbox]'),function(i){return i.value===v})[0];
+  if(ex){ex.checked=ex.checked||!!checked;return}
+  var l=document.createElement('label');l.className='custom';l.innerHTML='<input type="checkbox"><span></span>';
+  l.querySelector('input').value=v;l.querySelector('input').checked=!!checked;l.querySelector('span').textContent=v;
+  panel.insertBefore(l,panel.querySelector('.addc'));
+}
 function multiValue(id){
-  return [].slice.call($(id).querySelectorAll('input:checked')).map(function(i){return i.value});
+  return [].slice.call($(id).querySelectorAll('input[type=checkbox]:checked')).map(function(i){return i.value});
 }
 buildMulti('vuln',DMG);
 buildMulti('res',DMG.concat(DMG_SPECIAL));
@@ -59,6 +71,17 @@ function buildChips(id,items){
 }
 buildChips('saves',ABS.map(function(a){return[a,a,a.toUpperCase()]}));
 buildChips('skills',SKILLS.map(function(s){return[s[0],s[1],s[0]+' ('+s[1].charAt(0).toUpperCase()+s[1].slice(1)+')']}));
+// Skills: click once = proficient, again = expertise (x2), again = off
+$('skills').addEventListener('click',function(e){
+  var i=e.target;if(i.tagName!=='INPUT')return;
+  if(!i.checked&&i.dataset.exp!=='1'){i.checked=true;i.dataset.exp='1'}
+  else if(!i.checked){i.dataset.exp=''}
+  i.parentNode.classList.toggle('exp',i.dataset.exp==='1');
+  i.dispatchEvent(new Event('change',{bubbles:true}));
+});
+function setExpertise(list){[].forEach.call($('skills').querySelectorAll('input'),function(i){var on=i.checked&&list.indexOf(i.value)>-1;i.dataset.exp=on?'1':'';i.parentNode.classList.toggle('exp',on)})}
+$('customSaves').innerHTML=ABS.map(function(a){return'<label>'+a.toUpperCase()+' save<input type="number" step="1" id="cs-'+a+'"></label>'}).join('');
+$('customSkills').innerHTML=SKILLS.map(function(k){return'<label>'+esc(k[0])+'<input type="number" step="1" data-skill="'+esc(k[0])+'"></label>'}).join('');
 function profList(id,pb,label){
   return [].slice.call($(id).querySelectorAll('input:checked')).map(function(i){
     var m=Math.floor((abil(i.dataset.ab)-10)/2)+pb;
@@ -165,6 +188,10 @@ function mod(v){var m=Math.floor((v-10)/2);return(m>=0?'+':'')+m}
 function line(k,v){return v&&v.trim()?'<p><b class="k">'+k+'</b> '+esc(v)+'</p>':''}
 
 // ---- Pure stat block renderer: builds the stat block HTML from JSON data ----
+// Style: '2024' (default, like the 2024 Monster Manual / SRD 5.2) or '2014'
+var LEGENDARY_INTRO_2024='Legendary Action Uses: 3. Immediately after another creature\'s turn, the monster can expend a use to take one of the following actions. The monster regains all expended uses at the start of each of its turns.';
+window.sbStyle=(function(){try{return localStorage.getItem('ec-style')||'2024'}catch(e){return'2024'}})();
+function sbTitleCase(t){return String(t).replace(/(^|[\s(-])([a-z])/g,function(m,a,b){return a+b.toUpperCase()})}
 // Used by the builder preview and by the viewer (several stat blocks at once).
 function sbVal(v){return v==null?'':String(v)}
 function sbAbil(data,a){var v=sbVal(data.abilities&&data.abilities[a]);return v===''?10:Number(v)}
@@ -183,7 +210,9 @@ function sbHP(data){
   if(die)hpv=String(Math.max(1,Math.floor(crv*die+Math.floor((sbAbil(data,'con')-10)/2)*crv)));
   return{value:hpv,custom:false,invalid:false};
 }
-function sbOrdered(vals,opts){vals=vals||[];return opts.filter(function(o){return vals.indexOf(o)>-1})}
+function sbOrdered(vals,opts){vals=vals||[];return opts.filter(function(o){return vals.indexOf(o)>-1}).concat(vals.filter(function(v){return opts.indexOf(v)<0}))}
+function sbPlural(t){return t==='undead'?'undead':/y$/.test(t)?t.slice(0,-1)+'ies':t+'s'}
+function sbSigned(v){v=sbVal(v).trim();return/^[+-]?\d+$/.test(v)?(Number(v)>=0?'+':'')+Number(v):v}
 function sbEntryCalc(x,pb,data){
   var k=sbVal(x.kind);
   if(!k)return null;
@@ -225,8 +254,48 @@ function sbSaveHtml(sv,r,extra){
   if(extra.trim())h+=' '+esc(extra.trim());
   return h;
 }
+// 2024 layout (Monster Manual 2024 / SRD 5.2)
+function statblockParts2024(data){
+  var b=data.basic||{},d=data.details||{},secs=data.sections||{};
+  var pb=sbPB(data),c=CR[sbCR(data)],hp=sbHP(data),sgn=function(m){return(m>=0?'+':'')+m};
+  var sub=sbVal(b.size);
+  if(sbVal(b.swarm))sub+=' Swarm of '+b.swarm+' '+sbTitleCase(sbVal(b.type)?sbPlural(b.type):'creatures');
+  else if(sbVal(b.type))sub+=' '+sbTitleCase(b.type);
+  if((sbVal(b.swarm)||sbVal(b.type))&&sbVal(b.subtype).trim())sub+=' ('+sbTitleCase(sbVal(b.subtype).trim())+')';
+  if(sbVal(b.alignment))sub+=', '+sbTitleCase(b.alignment);
+  var h='<h2>'+esc(sbVal(b.name)||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
+  var ac=sbVal(b.ac).trim(),ini=sbVal(b.initiative).trim();
+  if(ac||ini)h+='<p>'+(ac?'<b class="k">AC</b> '+esc(ac):'')+(ac&&ini?' &nbsp; ':'')+(ini?'<b class="k">Initiative</b> '+esc(ini):'')+'</p>';
+  h+=line('HP',hp.value)+line('Speed',sbVal(b.speed))+'<hr>';
+  // Ability table: score, modifier and save for every ability
+  var sc=d.saveCustom||{},kc=d.skillCustom||{},ex=d.expertise||[];
+  var cell=function(a){var s=sbAbil(data,a),m=Math.floor((s-10)/2),sv=sbVal(sc[a])!==''?sbSigned(sc[a]):sgn(m+((d.saves||[]).indexOf(a)>-1?pb:0));
+    return'<th class="ab">'+a.toUpperCase()+'</th><td class="sc">'+s+'</td><td>'+sgn(m)+'</td><td>'+esc(sv)+'</td>'};
+  h+='<table class="ab24"><tr><th></th><th></th><th class="mh">MOD</th><th class="mh">SAVE</th><th class="gap"></th><th></th><th></th><th class="mh">MOD</th><th class="mh">SAVE</th></tr>';
+  for(var i=0;i<3;i++)h+='<tr>'+cell(ABS[i])+'<td class="gap"></td>'+cell(ABS[i+3])+'</tr>';
+  h+='</table>'+(d.incomplete?'<p class="warn">Ability scores incomplete</p>':'')+'<hr>';
+  var skills=SKILLS.filter(function(k){return sbVal(kc[k[0]])!==''||(d.skills||[]).indexOf(k[0])>-1}).map(function(k){var m=Math.floor((sbAbil(data,k[1])-10)/2);return k[0]+' '+(sbVal(kc[k[0]])!==''?sbSigned(kc[k[0]]):sgn(m+(ex.indexOf(k[0])>-1?2*pb:pb)))}).join(', ');
+  var capList=function(l){return l.map(cap)};
+  var imm=joinList(capList(sbOrdered(d.immunities,DMG.concat(DMG_SPECIAL)))),cim=joinList(capList(sbOrdered(d.conditionImmunities,CONDS)));
+  h+=line('Skills',skills)+line('Vulnerabilities',joinList(capList(sbOrdered(d.vulnerabilities,DMG))))+line('Resistances',joinList(capList(sbOrdered(d.resistances,DMG.concat(DMG_SPECIAL)))))
+    +line('Immunities',imm&&cim?imm+'; '+cim:imm||cim)+line('Gear',sbVal(d.gear))+line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
+  var xl=Number(sbVal(d.xpLair))||0;
+  h+='<p><b class="k">CR</b> '+c[0]+' (XP '+c[1].toLocaleString('en-US')+(xl?', or '+xl.toLocaleString('en-US')+' in lair':'')+'; PB +'+pb+')</p><hr>';
+  var entries={};
+  SECS.forEach(function(s){
+    var sec=secs[s.id]||{},list=(sec.entries||[]).map(function(x){return sbEntry(x||{},s.id,pb,data)});
+    entries[s.id]=list;
+    var es=list.filter(function(x){return x.name||x.html});
+    if(!es.length)return;
+    h+='<h3>'+s.title+'</h3>';
+    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO_2024;h+='<p class="intro">'+esc(it)+'</p>'}
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'}).join('');
+  });
+  return{html:h,pb:pb,hp:hp,entries:entries};
+}
 // One entry -> {name, html, r, isAtk, built}
 function sbEntry(x,secId,pb,data){
+  var y24=window.sbStyle!=='2014';
   var calc=secId!=='traits',r=calc?sbEntryCalc(x,pb,data):null,t=sbVal(x.description);
   if(r)t=t.split('[]').join(r.value);
   var kind=sbVal(x.kind),isAtk=calc&&kind==='attack',isSave=calc&&kind==='save',built=false;
@@ -235,12 +304,14 @@ function sbEntry(x,secId,pb,data){
     var ty=sbVal(x.attackType)||'melee-weapon',rg=sbVal(x.range).trim();
     var word=ty.indexOf('melee')===0?'reach':'range';
     var lbl={'melee-weapon':'Melee Weapon Attack','ranged-weapon':'Ranged Weapon Attack','melee-spell':'Melee Spell Attack','ranged-spell':'Ranged Spell Attack'}[ty];
-    var head='<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
+    var head=y24?'<i>'+(ty.indexOf('melee')===0?'Melee':'Ranged')+' Attack Roll:</i> '+r.value+(rg?', '+word+' '+esc(rg):'')+'. '
+                :'<i>'+lbl+':</i> '+r.value+' to hit, '+(rg?word+' '+esc(rg)+', ':'')+'one target. ';
     var dice=sbVal(x.damage).trim(),dt=sbVal(x.damageType),tx=t.trim(),hit='';
+    if(y24){dt=cap(dt)}
     var stv=sbVal(x.stat),sm=stv?Math.floor((sbAbil(data,stv)-10)/2):0;
     if(dice){
       hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
-      var d2=sbVal(x.extraDamage).trim(),dt2=sbVal(x.extraDamageType);
+      var d2=sbVal(x.extraDamage).trim(),dt2=sbVal(x.extraDamageType);if(y24)dt2=cap(dt2);
       if(d2)hit+=' plus '+dmgPart(d2,0)+(dt2?' '+dt2:'')+' damage';
       hit+=tx?(/^[a-z]/.test(tx)?' '+esc(tx):'. '+esc(tx)):'.';
       html=head+'<i>Hit:</i> '+hit;
@@ -255,22 +326,26 @@ function sbEntry(x,secId,pb,data){
 }
 // Whole stat block -> {html, pb, hp, entries:{sectionId:[entry info in order]}}
 function statblockParts(data){
+  if(window.sbStyle!=='2014')return statblockParts2024(data);
   var b=data.basic||{},d=data.details||{},secs=data.sections||{};
   var pb=sbPB(data),c=CR[sbCR(data)],hp=sbHP(data);
   var sub=sbVal(b.size);
-  if(sbVal(b.type)){sub+=' '+b.type;if(sbVal(b.subtype).trim())sub+=' ('+sbVal(b.subtype).trim()+')'}
+  if(sbVal(b.swarm)){sub+=' swarm of '+b.swarm+' '+(sbVal(b.type)?sbPlural(b.type):'creatures');if(sbVal(b.subtype).trim())sub+=' ('+sbVal(b.subtype).trim()+')'}
+  else if(sbVal(b.type)){sub+=' '+b.type;if(sbVal(b.subtype).trim())sub+=' ('+sbVal(b.subtype).trim()+')'}
   if(sbVal(b.alignment))sub+=', '+b.alignment;
   var h='<h2>'+esc(sbVal(b.name)||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
   h+=line('Initiative',sbVal(b.initiative))+line('Armor Class',sbVal(b.ac))+line('Hit Points',hp.value)+line('Speed',sbVal(b.speed))+'<hr><table><tr>';
-  h+=ABS.map(function(a){return'<th>'+a.toUpperCase()+'</th>'}).join('')+'</tr><tr>'+ABS.map(function(a){return'<td>'+sbAbil(data,a)+' ('+mod(sbAbil(data,a))+')</td>'}).join('')+'</tr></table><hr>';
+  h+=ABS.map(function(a){return'<th>'+a.toUpperCase()+'</th>'}).join('')+'</tr><tr>'+ABS.map(function(a){return'<td>'+sbAbil(data,a)+' ('+mod(sbAbil(data,a))+')</td>'}).join('')+'</tr></table>'+(d.incomplete?'<p class="warn">Ability scores incomplete</p>':'')+'<hr>';
   var sgn=function(m){return(m>=0?'+':'')+m};
-  var saves=sbOrdered(d.saves,ABS).map(function(a){return a.charAt(0).toUpperCase()+a.slice(1)+' '+sgn(Math.floor((sbAbil(data,a)-10)/2)+pb)}).join(', ');
-  var skills=SKILLS.filter(function(k){return(d.skills||[]).indexOf(k[0])>-1}).map(function(k){return k[0]+' '+sgn(Math.floor((sbAbil(data,k[1])-10)/2)+pb)}).join(', ');
+  var sc=d.saveCustom||{},kc=d.skillCustom||{},ex=d.expertise||[];
+  var saves=ABS.filter(function(a){return sbVal(sc[a])!==''||(d.saves||[]).indexOf(a)>-1}).map(function(a){return a.charAt(0).toUpperCase()+a.slice(1)+' '+(sbVal(sc[a])!==''?sbSigned(sc[a]):sgn(Math.floor((sbAbil(data,a)-10)/2)+pb))}).join(', ');
+  var skills=SKILLS.filter(function(k){return sbVal(kc[k[0]])!==''||(d.skills||[]).indexOf(k[0])>-1}).map(function(k){var m=Math.floor((sbAbil(data,k[1])-10)/2);return k[0]+' '+(sbVal(kc[k[0]])!==''?sbSigned(kc[k[0]]):sgn(m+(ex.indexOf(k[0])>-1?2*pb:pb)))}).join(', ');
   h+=line('Saving Throws',saves)+line('Skills',skills)
     +line('Damage Vulnerabilities',joinList(sbOrdered(d.vulnerabilities,DMG)))+line('Damage Resistances',joinList(sbOrdered(d.resistances,DMG.concat(DMG_SPECIAL))))
     +line('Damage Immunities',joinList(sbOrdered(d.immunities,DMG.concat(DMG_SPECIAL))))+line('Condition Immunities',joinList(sbOrdered(d.conditionImmunities,CONDS)))
-    +line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
-  h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP) &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
+    +line('Gear',sbVal(d.gear))+line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
+  var xl=Number(sbVal(d.xpLair))||0;
+  h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP'+(xl?', or '+xl.toLocaleString('en-US')+' XP in lair':'')+') &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
   var entries={};
   SECS.forEach(function(s){
     var sec=secs[s.id]||{},list=(sec.entries||[]).map(function(x){return sbEntry(x||{},s.id,pb,data)});
@@ -295,6 +370,9 @@ function render(){
     $('hp').placeholder='Choose a hit die or enter custom HP';
   }
   $('hp').value=P.hp.value;
+  var sg=function(m){return(m>=0?'+':'')+m};
+  ABS.forEach(function(a){var m=Math.floor((sbAbil(data,a)-10)/2)+((data.details.saves||[]).indexOf(a)>-1?P.pb:0);$('cs-'+a).placeholder=sg(m)});
+  [].forEach.call($('customSkills').querySelectorAll('input'),function(i){var k=SKILLS.filter(function(x){return x[0]===i.dataset.skill})[0],m=Math.floor((sbAbil(data,k[1])-10)/2),sk=data.details.skills||[];m+=sk.indexOf(k[0])<0?0:(data.details.expertise||[]).indexOf(k[0])>-1?2*P.pb:P.pb;i.placeholder=sg(m)});
   // Form side effects per entry: calculated value, visible rows, placeholders, preview
   SECS.forEach(function(s){
     [].slice.call($('list-'+s.id).children).forEach(function(e,i){
@@ -401,7 +479,7 @@ function importClick(){
     if(d)o.startIn=d;
     return showOpenFilePicker(o);
   }).then(function(hs){return hs[0].getFile()}).then(function(f){return f.text()})
-  .then(function(t){return importJSONData(JSON.parse(t.replace(/^﻿/,'')))}).then(function(ok){if(ok!==false)status('Stat block imported.')})
+  .then(function(t){return ECImport.handleText(t,'builder')})
   .catch(function(e){if(e&&e.name!=='AbortError')alert('Import failed: '+e.message)});
 }
 
@@ -409,10 +487,15 @@ var SAVE_FIELDS={ability:'.sa',target:'.stg',shape:'.ssh',size:'.ss1',size2:'.ss
 function saveData(e){var o={};for(var k in SAVE_FIELDS)o[k]=e.querySelector(SAVE_FIELDS[k]).value;return o}
 function loadSave(e,o){if(!o)return;for(var k in SAVE_FIELDS)if(o[k]!=null)e.querySelector(SAVE_FIELDS[k]).value=o[k]}
 function collectJSON(){
- var obj={format:"EncounterCreatorStatBlock",version:1,basic:{name:$('name').value,size:$('size').value,type:$('type').value,subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value},abilities:{},details:{saves:[],skills:[],vulnerabilities:multiValue('vuln'),resistances:multiValue('res'),immunities:multiValue('imm'),conditionImmunities:multiValue('cimm'),senses:$('senses').value,languages:$('langs').value,cr:$('cr').value},sections:{}};
+ var obj={format:"EncounterCreatorStatBlock",version:2,basic:{swarm:$('swarm').value,name:$('name').value,size:$('size').value,type:$('type').value,subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value},abilities:{},details:{saves:[],skills:[],vulnerabilities:multiValue('vuln'),resistances:multiValue('res'),immunities:multiValue('imm'),conditionImmunities:multiValue('cimm'),senses:$('senses').value,languages:$('langs').value,cr:$('cr').value},sections:{}};
  ABS.forEach(function(a){obj.abilities[a]=$(a).value});
  obj.details.saves=[].slice.call($('saves').querySelectorAll('input:checked')).map(function(x){return x.value});
  obj.details.skills=[].slice.call($('skills').querySelectorAll('input:checked')).map(function(x){return x.value});
+ obj.details.expertise=[].slice.call($('skills').querySelectorAll('input:checked')).filter(function(x){return x.dataset.exp==='1'}).map(function(x){return x.value});
+ obj.details.saveCustom={};ABS.forEach(function(a){var v=$('cs-'+a).value;if(v!=='')obj.details.saveCustom[a]=v});
+ obj.details.skillCustom={};[].forEach.call($('customSkills').querySelectorAll('input'),function(i){if(i.value!=='')obj.details.skillCustom[i.dataset.skill]=i.value});
+ obj.details.gear=$('gear').value;obj.details.xpLair=$('xplair').value;obj.details.incomplete=$('incomplete').checked;
+ if(window.__ecSource)obj.source=window.__ecSource;
  SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,usage:e.querySelector('.eu')?e.querySelector('.eu').value:null,save:e.querySelector('.sa')?saveData(e):null,custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,description:e.querySelector('.et').value};})}});
  return obj;
 }
@@ -422,19 +505,25 @@ function exportJSON(){
   .catch(function(e){if(e&&e.name!=='AbortError')alert('Export failed: '+e.message)});
 }
 function setChecks(id,values){$(id).querySelectorAll('input[type=checkbox]').forEach(function(i){i.checked=values.indexOf(i.value)>=0});}
-function setMultiChecks(id,values){setChecks(id,values);var sum=$(id).querySelector('summary');sum.textContent=values.length?values.join(', '):'None';sum.className=values.length?'':'empty';}
+function setMultiChecks(id,values){[].forEach.call($(id).querySelectorAll('label.custom'),function(l){l.remove()});var known=[].map.call($(id).querySelectorAll('input[type=checkbox]'),function(i){return i.value});values.forEach(function(v){if(known.indexOf(v)<0)addCustomOption(id,v,true)});setChecks(id,values);var sum=$(id).querySelector('summary');sum.textContent=values.length?values.join(', '):'None';sum.className=values.length?'':'empty';}
 function setVal(id,v){var el=$(id);if(!el||v==null)return;v=String(v);if(el.tagName==='SELECT'){var o=[].filter.call(el.options,function(o){return(o.value||o.textContent).toLowerCase()===v.toLowerCase()})[0];el.value=o?(o.value||o.textContent):'';}else el.value=v;}
 function importJSONData(obj){
  if(!obj||obj.format!=="EncounterCreatorStatBlock"||!obj.basic||!obj.abilities||!obj.details||!obj.sections)throw new Error('Unrecognized JSON stat block format.');
  var b=obj.basic;['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});setVal('align',b.alignment);
  ABS.forEach(function(a){if(obj.abilities[a]!=null)$(a).value=obj.abilities[a]});
  if(obj.details.cr!=null&&CR[obj.details.cr])$('cr').value=obj.details.cr;
- setChecks('saves',obj.details.saves||[]);setChecks('skills',obj.details.skills||[]);
+ setChecks('saves',obj.details.saves||[]);setChecks('skills',obj.details.skills||[]);setExpertise(obj.details.expertise||[]);
+ var sc=obj.details.saveCustom||{},kc=obj.details.skillCustom||{};
+ ABS.forEach(function(a){$('cs-'+a).value=sc[a]!=null?sc[a]:''});
+ [].forEach.call($('customSkills').querySelectorAll('input'),function(i){i.value=kc[i.dataset.skill]!=null?kc[i.dataset.skill]:''});
+ $('customFold').open=Object.keys(sc).length>0||Object.keys(kc).length>0;
+ setVal('swarm',b.swarm||'');$('gear').value=obj.details.gear||'';$('xplair').value=obj.details.xpLair||'';$('incomplete').checked=!!obj.details.incomplete;
+ window.__ecSource=obj.source||'';
  setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
  if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
  SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';e.querySelector('.eu').value=x.usage||'';loadSave(e,x.save);}});});render();
 }
-$('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){Promise.resolve().then(function(){return importJSONData(JSON.parse(String(r.result).replace(/^\uFEFF/,'')))}).then(function(ok){if(ok!==false)alert('Stat block imported.')}).catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
+$('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ECImport.handleText(String(r.result),'builder').catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
 
 $('f').addEventListener('input',render);
 $('f').addEventListener('change',render);

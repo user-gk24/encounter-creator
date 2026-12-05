@@ -98,5 +98,25 @@
   new MutationObserver(updList).observe($('cloudList'), { childList: true });
   updList();
 
+  // ---- Stat block style (2024 / 2014) ----
+  var ss = $('styleSel');
+  ss.value = window.sbStyle === '2014' ? '2014' : '2024';
+  ss.onchange = function () {
+    window.sbStyle = ss.value; lsSet('ec-style', ss.value);
+    if (typeof render === 'function') render();
+    if (window.Viewer) window.Viewer.redraw();
+  };
+
+  // ---- "SRD" filter shared by the builder list and the viewer list ----
+  window.showSrd = lsGet('ec-show-srd') !== '0';
+  [].forEach.call(document.querySelectorAll('.showSrd'), function (cb) {
+    cb.checked = window.showSrd;
+    cb.onchange = function () {
+      window.showSrd = cb.checked; lsSet('ec-show-srd', cb.checked ? '1' : '0');
+      [].forEach.call(document.querySelectorAll('.showSrd'), function (o) { o.checked = cb.checked; });
+      window.dispatchEvent(new Event('ec-srd-filter'));
+    };
+  });
+
   apply();
 })();

@@ -105,7 +105,7 @@
     if (!window.ECCloud || !window.ECCloud.loggedIn()) {
       list.innerHTML = '<li class="empty">Log in on the Builder tab to see your saved monsters – or use “Open JSON files”.</li>';
     } else {
-      var shown = all.filter(function (m) { return !f || (m.name || '').toLowerCase().indexOf(f) > -1; });
+      var shown = all.filter(function (m) { return (!f || (m.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !m.source); });
       if (!shown.length) list.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No monsters saved yet.') + '</li>';
       shown.forEach(function (m) {
         var inView = items.some(function (x) { return x.src === 'cloud' && x.id === m.id; });
@@ -114,6 +114,7 @@
         open.innerHTML = '<b></b> <span></span>';
         open.querySelector('b').textContent = m.name || 'Unnamed';
         open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
+        if (m.source) { var bd = document.createElement('i'); bd.className = 'srdb'; bd.textContent = m.source; open.appendChild(bd); }
         open.title = inView ? 'Show it in the viewer' : 'Add to the viewer';
         open.onclick = function () {
           if (inView) { var ex = items.filter(function (x) { return x.src === 'cloud' && x.id === m.id; })[0]; flash(ex.key); }
@@ -166,15 +167,9 @@
   $('vAddFiles').onclick = function () { $('vFiles').click(); };
   $('vFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
-    var bad = [];
-    Promise.all(fs.map(function (f) {
-      return f.text().then(function (t) {
-        var d = JSON.parse(t.replace(/^﻿/, ''));
-        if (!d || d.format !== 'EncounterCreatorStatBlock' || !d.basic) throw new Error('format');
-        add({ src: 'file', name: d.basic.name, data: d });
-      }).catch(function () { bad.push(f.name); });
-    })).then(function () { if (bad.length) alert('Not a stat block file: ' + bad.join(', ')); });
+    if (fs.length) ECImport.handleFiles(fs, 'viewer').catch(function (err) { alert('Import failed: ' + err.message); });
   };
+  window.addEventListener('ec-srd-filter', function () { drawList(); });
   $('vClear').onclick = function () { if (items.length && confirm('Remove all stat blocks from the viewer? (Your saved monsters and files are not deleted.)')) { items = []; persist(); draw(); } };
   $('vPrint').onclick = function () {
     document.body.classList.add('print-viewer');
@@ -186,6 +181,7 @@
   function applyCols() { grid.dataset.cols = cols.value; lsSet(CKEY, cols.value); }
   cols.onchange = applyCols; applyCols();
 
-  window.Viewer = { add: add, items: function () { return items; }, redraw: draw };
+  function addMany(list) { list.forEach(function (it) { it.key = newKey(); items.push(it); }); persist(); draw(); }
+  window.Viewer = { add: add, addMany: addMany, items: function () { return items; }, redraw: draw };
   draw();
 })();
