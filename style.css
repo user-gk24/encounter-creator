@@ -327,7 +327,7 @@ label.chk input{width:auto}
 .splitsel select:disabled{opacity:.5}
 
 /* ---- Session Prep ---- */
-.prep{padding:14px 20px 40px;max-width:1500px}
+.prep{padding:14px 20px 40px;max-width:none}
 .plist{margin-bottom:14px}
 .plist .crow{justify-content:space-between}
 .plist .crow b{margin-right:0}
