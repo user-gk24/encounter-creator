@@ -460,3 +460,32 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 .rside li > details > div{padding:0 8px 6px 22px;font-size:.92em}
 .rside li:hover{background:rgba(122,32,13,.07)}
 @media print{.psplit{display:none}.pread details.rblock > summary h3::before,.rside li > details > summary::before{content:none}}
+
+/* Images in session preps */
+.pimgsec.drop{outline:2px dashed var(--accent);outline-offset:2px}
+.pimgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.pimgs:empty{display:none}
+.pimg{margin:0;display:grid;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px}
+.pimgbtn{padding:0;border:0;background:var(--bg);border-radius:4px;overflow:hidden;cursor:zoom-in;height:120px;display:flex;align-items:center;justify-content:center}
+.pimgbtn img{max-width:100%;max-height:120px;object-fit:contain;display:block}
+.pimg .pcap{font-size:.85rem;padding:4px 6px}
+.pimg .ptools{display:flex;gap:4px;justify-content:flex-end}
+.pimg .ptools button{padding:2px 8px;font-size:.8rem}
+.paddmon .hint{margin:0;font-size:.8rem;color:var(--mute)}
+.pread .rimgs{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}
+.pread .rimg{margin:0;max-width:100%}
+.pread .rimgbtn{padding:0;border:1px solid rgba(122,32,13,.35);background:#fff;border-radius:4px;cursor:zoom-in;display:block;overflow:hidden}
+.pread .rimgbtn img{display:block;max-width:min(100%,520px);max-height:320px;object-fit:contain}
+.pread .rimg figcaption{font-size:.85em;font-style:italic;margin-top:3px;color:#5a4c3c}
+/* Lightbox */
+.lbox{position:fixed;inset:0;z-index:100;background:rgba(10,8,6,.92);display:flex;flex-direction:column}
+.lbox[hidden]{display:none}
+body.lbox-open{overflow:hidden}
+.lstage{flex:1;position:relative;overflow:hidden;cursor:grab;touch-action:none}
+.lstage.drag{cursor:grabbing}
+.lstage img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;image-rendering:auto}
+.lbar{display:flex;gap:8px;align-items:center;padding:10px 14px;background:rgba(0,0,0,.5)}
+.lbar .lcap{flex:1;color:#eee;font-size:.9rem}
+.lbar button{color:#fff;border-color:#888;padding:5px 12px}
+.lbar .lclose{background:var(--accent);border-color:var(--accent)}
+@media print{.pread .rimgbtn img{max-width:100%;max-height:none}.lbox{display:none!important}.pimgsec .paddmon{display:none}}

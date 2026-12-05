@@ -155,6 +155,31 @@ window.ECCloud = {
   onChange: fn => { cloudListeners.push(fn); },
   open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); },
   isFriend: () => !!user && friend,
+  // Pictures for session preps: users/{uid}/images/{id} (info) + {id}~0, {id}~1 … (pieces, a doc may be max 1 MB)
+  images: {
+    put: async (id, rec) => {
+      if (!user || !friend) throw new Error('Only friends can store pictures in the cloud.');
+      const d = rec.d, size = 700000, n = Math.max(1, Math.ceil(d.length / size));
+      const col = collection(db, 'users', user.uid, 'images');
+      for (let i = 0; i < n; i++) await setDoc(doc(col, id + '~' + i), { d: d.slice(i * size, (i + 1) * size) });
+      await setDoc(doc(col, id), { n, w: rec.w || 0, h: rec.h || 0, created: Date.now() });
+    },
+    get: async id => {
+      if (!user) return null;
+      const col = collection(db, 'users', user.uid, 'images'), m = await getDoc(doc(col, id));
+      if (!m.exists()) return null;
+      const { n, w, h } = m.data();
+      const parts = await Promise.all(Array.from({ length: n }, (_, i) => getDoc(doc(col, id + '~' + i))));
+      return { d: parts.map(p => (p.exists() ? p.data().d : '')).join(''), w, h };
+    },
+    remove: async id => {
+      if (!user) return;
+      const col = collection(db, 'users', user.uid, 'images'), m = await getDoc(doc(col, id));
+      const n = m.exists() ? m.data().n : 0;
+      await Promise.all(Array.from({ length: n }, (_, i) => deleteDoc(doc(col, id + '~' + i))));
+      await deleteDoc(doc(col, id));
+    }
+  },
   // Session preps: users/{uid}/preps/{prepId}
   preps: {
     onChange: fn => { prepListeners.push(fn); fn(prepList); },

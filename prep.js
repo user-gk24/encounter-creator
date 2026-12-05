@@ -41,7 +41,7 @@
 
   // ---- Data ----
   function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
-  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', monsters: [], riddle: { solution: '', hints: [] }, story: [] }; }
+  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], riddle: { solution: '', hints: [] }, story: [] }; }
   function normalize(p) {
     p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
     p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
@@ -50,6 +50,7 @@
     p.blocks.forEach(function (b) {
       var d = newBlock(b.type); Object.keys(d).forEach(function (k) { if (b[k] == null) b[k] = d[k]; });
       b.riddle.hints = b.riddle.hints || []; b.riddle.solution = b.riddle.solution || '';
+      b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; });
       b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
       b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
       // Old free-text locations become entries of the location list
@@ -127,6 +128,8 @@
   }
   function deletePrep(p, where) {
     if (!confirm('Delete the session prep "' + (p.title || 'Untitled session') + '"? This cannot be undone.')) return;
+    var pics = allImageIds(p);
+    setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, p.id)) ECImages.remove(id); }); }, 0);
     if (where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
     else { local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll(); }
     if (cur && cur.id === p.id) { clearTimeout(saveTimer); saveTimer = null; cur = null; lsSet('ec-prep-draft', ''); draw(); }
@@ -134,7 +137,7 @@
   }
   function moveToCloud(p) {
     var src = cur && cur.id === p.id ? cur : p;
-    window.ECCloud.preps.save(src).then(function () {
+    Promise.all(allImageIds(src).map(function (id) { return ECImages.toCloud(id); })).then(function () { return window.ECCloud.preps.save(src); }).then(function () {
       local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll();
       if (cur && cur.id === p.id) curWhere = 'cloud';
       msg('Moved to the cloud.'); drawList(); draw();
@@ -319,11 +322,82 @@
     var ln = el('input', 'plocnote'); ln.placeholder = 'Details at this place (optional), e.g. north gate, at night'; var lnl = field('Location details', bindText(ln, b, 'locationNote')); lnl.classList.add('wide'); g.appendChild(lnl);
     var de = el('textarea', 'pdesc'); de.placeholder = 'What happens here …'; var dl = field('Description', bindText(de, b, 'description')); dl.classList.add('wide'); g.appendChild(dl);
     box.appendChild(g);
+    box.appendChild(drawImages(b));
     if (hasMon(b.type)) box.appendChild(drawMonsters(b));
     if (hasRid(b.type)) box.appendChild(drawRiddle(b));
     if (hasStory(b.type)) box.appendChild(drawStory(b));
     return box;
   }
+
+  // ---- Images ----
+  function imgWhere() { return curWhere === 'cloud' && cloudOK() ? 'cloud' : 'local'; }
+  function allImageIds(p) { var s = []; (p.blocks || []).forEach(function (b) { (b.images || []).forEach(function (x) { s.push(x.id); }); }); return s; }
+  function usedElsewhere(id, exceptPrepId) {
+    if (cur && cur.id !== exceptPrepId && allImageIds(cur).indexOf(id) > -1) return true;
+    return allPreps().some(function (x) { return x.p.id !== exceptPrepId && (!cur || x.p.id !== cur.id) && allImageIds(x.p).indexOf(id) > -1; });
+  }
+  function addImages(b, files) {
+    files = [].filter.call(files || [], function (f) { return /^image\//.test(f.type); });
+    if (!files.length) return;
+    msg('Adding ' + files.length + ' image' + (files.length === 1 ? '' : 's') + '…');
+    var where = imgWhere();
+    files.reduce(function (pr, f) {
+      return pr.then(function () {
+        return ECImages.fromFile(f).then(function (rec) { return ECImages.put(rec, where).then(function (id) { b.images.push({ id: id, caption: f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : '', w: rec.w, h: rec.h }); changed(true); }); });
+      });
+    }, Promise.resolve()).then(function () { msg('Image added.'); }).catch(function (e) { msg(''); alert('Could not add image: ' + e.message); });
+  }
+  function hydrate(root) {
+    [].forEach.call(root.querySelectorAll('img[data-img]:not([src])'), function (im) {
+      var blk = im.closest('details.rblock'); if (blk && !blk.open) return;   // load when the block is opened
+      ECImages.get(im.dataset.img).then(function (r) { if (r) im.src = r.d; else im.alt = 'Image not found'; });
+    });
+  }
+  function drawImages(b) {
+    var sec = el('div', 'psec pimgsec'); sec.appendChild(el('div', 'pshead', 'Images'));
+    var grid = el('div', 'pimgs');
+    b.images.forEach(function (x, i) {
+      var f = el('figure', 'pimg');
+      var bt = el('button', 'pimgbtn'); bt.type = 'button'; bt.title = 'Open large';
+      var im = el('img'); im.dataset.img = x.id; im.alt = x.caption || 'Image'; bt.appendChild(im);
+      bt.onclick = function () { ECImages.open(x.id, x.caption); };
+      f.appendChild(bt);
+      var cap = el('input', 'pcap'); cap.placeholder = 'Caption (optional)'; bindText(cap, x, 'caption'); f.appendChild(cap);
+      var tools = el('div', 'ptools');
+      tools.appendChild(btn('◀', 'Move left', function () { move(b.images, i, -1); }));
+      tools.appendChild(btn('▶', 'Move right', function () { move(b.images, i, 1); }));
+      tools.appendChild(btn('✕', 'Remove image', function () {
+        if (!confirm('Remove this image?')) return;
+        b.images.splice(i, 1); changed(true);
+        if (!usedElsewhere(x.id)) ECImages.remove(x.id);
+      }, 'ghost rmsub'));
+      f.appendChild(tools); grid.appendChild(f);
+    });
+    sec.appendChild(grid);
+    var fi = el('input'); fi.type = 'file'; fi.accept = 'image/*'; fi.multiple = true; fi.hidden = true;
+    fi.onchange = function () { var fs = [].slice.call(fi.files); fi.value = ''; addImages(b, fs); };
+    var row = el('div', 'paddmon');
+    row.appendChild(btn('+ Image', 'Add pictures (e.g. a map)', function () { fi.click(); }, 'ghost paddimg'));
+    row.appendChild(el('span', 'hint', 'or drag & drop / paste (Ctrl+V) while editing this block'));
+    row.appendChild(fi); sec.appendChild(row);
+    // drag & drop onto the block
+    sec.addEventListener('dragover', function (e) { if (e.dataTransfer && [].some.call(e.dataTransfer.types || [], function (t) { return t === 'Files'; })) { e.preventDefault(); sec.classList.add('drop'); } });
+    sec.addEventListener('dragleave', function () { sec.classList.remove('drop'); });
+    sec.addEventListener('drop', function (e) { e.preventDefault(); sec.classList.remove('drop'); addImages(b, e.dataTransfer.files); });
+    setTimeout(function () { hydrate(sec); }, 0);
+    return sec;
+  }
+  // Paste a picture into the block that is being edited
+  document.addEventListener('paste', function (e) {
+    if (!cur || mode !== 'edit' || !e.clipboardData) return;
+    var blk = document.activeElement && document.activeElement.closest && document.activeElement.closest('#pEditor .pblock');
+    if (!blk) return;
+    var files = [].filter.call(e.clipboardData.files || [], function (f) { return /^image\//.test(f.type); });
+    if (!files.length) return;
+    e.preventDefault();
+    var b = cur.blocks.filter(function (x) { return x.id === blk.dataset.block; })[0];
+    if (b) addImages(b, files);
+  });
 
   function drawMonsters(b) {
     var sec = el('div', 'psec'); sec.appendChild(el('div', 'pshead', 'Monsters'));
@@ -448,6 +522,7 @@
       h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
       h += locHtml(b);
       if (b.description) h += '<p>' + txtL(b.description) + '</p>';
+      if (b.images.length) h += '<div class="rimgs">' + b.images.map(function (x) { return '<figure class="rimg"><button type="button" class="rimgbtn" data-img="' + esc(x.id) + '" data-cap="' + esc(x.caption) + '" title="Open large"><img data-img="' + esc(x.id) + '" alt="' + esc(x.caption || 'Image') + '"></button>' + (x.caption ? '<figcaption>' + esc(x.caption) + '</figcaption>' : '') + '</figure>'; }).join('') + '</div>';
       if (hasMon(b.type) && b.monsters.length) {
         var t = 0;
         h += '<ul class="rmons">' + b.monsters.map(function (m, j) { t += xpOf(m.data) * m.count; return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button> <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>'; }).join('') + '</ul>';
@@ -483,6 +558,7 @@
   function setAll(on) {
     var rv = $('pRead'); if (!rv) return;
     [].forEach.call(rv.querySelectorAll('details.rblock, .pside li > details, details.rside'), function (d) { d.open = on || d.classList.contains('rside'); });
+    hydrate(rv);
   }
   // Drag the bar between main column and side list to change their widths
   function sideW() { var v = Number(lsGet('ec-pside-w')); return v >= 200 ? v : 320; }
@@ -512,12 +588,15 @@
     rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(cur) + '</aside></div>';
     wireSplit(rv.querySelector('.pgrid'));
     // remember what is expanded (toggle does not bubble -> capture)
+    hydrate(rv);
     rv.addEventListener('toggle', function (e) {
       var d = e.target;
-      if (d.matches && d.matches('details.rblock')) openB[d.dataset.bid] = d.open;
+      if (d.matches && d.matches('details.rblock')) { openB[d.dataset.bid] = d.open; if (d.open) hydrate(d); }
       else if (d.matches && d.matches('.pside li > details')) openE[d.parentNode.dataset.id] = d.open;
     }, true);
     rv.onclick = function (e) {
+      var ib = e.target.closest('.rimgbtn');
+      if (ib) { ECImages.open(ib.dataset.img, ib.dataset.cap); return; }
       var mon = e.target.closest('.rmon');
       if (mon) {
         var li = mon.parentNode, ex = li.querySelector('.sb');
@@ -554,9 +633,14 @@
     persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;
     var name = ((cur.title || 'session-prep').trim().replace(/[^\w-]+/g, '-').toLowerCase() || 'session-prep') + '.json';
-    var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    getResultsDir().then(function (dir) { return saveBlob(dir, blob, name); })
-      .catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
+    var ids = allImageIds(data).filter(function (v, i, a) { return a.indexOf(v) === i; });
+    // the pictures go into the file, so it works anywhere
+    var dirP = getResultsDir();
+    Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return [id, r]; }); })).then(function (list) {
+      if (list.length) { data.imageData = {}; list.forEach(function (x) { if (x[1]) data.imageData[x[0]] = { d: x[1].d, w: x[1].w, h: x[1].h }; }); }
+      var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      return dirP.then(function (dir) { return saveBlob(dir, blob, name); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
   }
   function printPrep() {
     if (mode !== 'read') { mode = 'read'; lsSet('ec-prep-mode', 'read'); draw(); }
@@ -571,11 +655,16 @@
   function importPreps(list) {
     var target = cloudOK() ? 'cloud' : 'local';
     var done = list.map(function (p) {
-      p = normalize(JSON.parse(JSON.stringify(p)));
+      p = JSON.parse(JSON.stringify(p));
+      var pics = p.imageData || {}; delete p.imageData;
+      p = normalize(p);
+      var saves = Object.keys(pics).map(function (id) { return ECImages.putWithId(id, pics[id], target).catch(function () {}); });
       if (allPreps().some(function (x) { return x.p.id === p.id; })) p.id = newId();
       p.updated = Date.now();
-      if (target === 'cloud') return window.ECCloud.preps.save(p).then(function () { return p; });
-      local.unshift(p); return Promise.resolve(p);
+      return Promise.all(saves).then(function () {
+        if (target === 'cloud') return window.ECCloud.preps.save(p).then(function () { return p; });
+        local.unshift(p); return p;
+      });
     });
     return Promise.all(done).then(function (ps) {
       saveLocalAll(); drawList();
