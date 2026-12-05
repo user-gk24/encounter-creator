@@ -119,6 +119,7 @@
   $('pSearch').oninput = drawList;
   function openPrep(p, where) {
     if (saveTimer) persistNow();
+    if (!cur || cur.id !== p.id) { openB = {}; openE = {}; }
     cur = normalize(JSON.parse(JSON.stringify(p))); curWhere = where;
     lsSet('ec-prep-last', where + ':' + cur.id);
     if (refreshMonsters()) schedule();
@@ -199,6 +200,7 @@
 
   // ---- Editor ----
   var collapsed = {};
+  var openB = {}, openE = {};   // read mode: which blocks / side entries are expanded (default: all collapsed)
   function draw() {
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
@@ -208,6 +210,10 @@
     var seg = el('div', 'pseg');
     ['edit', 'read'].forEach(function (m) { seg.appendChild(btn(m === 'edit' ? 'Edit' : 'Read', m === 'edit' ? 'Edit mode' : 'Read mode for the table', function () { mode = m; lsSet('ec-prep-mode', m); draw(); }, mode === m ? '' : 'ghost')); });
     bar.appendChild(seg);
+    if (mode === 'read') {
+      bar.appendChild(btn('Expand all', 'Open all blocks and entries', function () { setAll(true); }));
+      bar.appendChild(btn('Collapse all', 'Close all blocks and entries', function () { setAll(false); }));
+    }
     bar.appendChild(btn('Export JSON', 'Download this session prep as a JSON file', exportPrep));
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
     bar.appendChild(el('span', 'pwhere', curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'));
@@ -215,7 +221,7 @@
     if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); return; }
 
     var gridE = el('div', 'pgrid'), main = el('div', 'pmain'), side = el('aside', 'pside');
-    gridE.appendChild(main); gridE.appendChild(side); root.appendChild(gridE);
+    gridE.appendChild(main); gridE.appendChild(el('div', 'psplit')); gridE.appendChild(side); root.appendChild(gridE); wireSplit(gridE);
     // Session details
     var head = el('fieldset', 'phead'); head.appendChild(el('legend', '', 'Session'));
     var g = el('div', 'grid');
@@ -439,7 +445,7 @@
     var h = '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date ? '<div class="sub">' + esc(p.date) + '</div>' : '');
     if (p.notes) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';
     p.blocks.forEach(function (b, i) {
-      h += '<div class="rblock" data-type="' + esc(b.type) + '"><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3>';
+      h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
       h += locHtml(b);
       if (b.description) h += '<p>' + txtL(b.description) + '</p>';
       if (hasMon(b.type) && b.monsters.length) {
@@ -459,7 +465,7 @@
           return '<p>' + txtL(s.text) + '</p>';
         }).join('') + '</div>';
       }
-      h += '</div>';
+      h += '</div></details>';
     });
     return h;
   }
@@ -468,16 +474,49 @@
     ['npc', 'loc'].forEach(function (k) {
       var K = KINDS[k], arr = p[K.list];
       h += '<details class="rside" open><summary>' + K.label + ' (' + arr.length + ')</summary>';
-      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '" tabindex="0" title="Highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '') + '</li>'; }).join('') + '</ul>'
+      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '><summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b></summary>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>'; }).join('') + '</ul>'
         : '<p class="rempty">No ' + K.label.toLowerCase() + ' yet.</p>';
       h += '</details>';
     });
     return h;
   }
+  function setAll(on) {
+    var rv = $('pRead'); if (!rv) return;
+    [].forEach.call(rv.querySelectorAll('details.rblock, .pside li > details, details.rside'), function (d) { d.open = on || d.classList.contains('rside'); });
+  }
+  // Drag the bar between main column and side list to change their widths
+  function sideW() { var v = Number(lsGet('ec-pside-w')); return v >= 200 ? v : 320; }
+  function wireSplit(grid) {
+    if (!grid) return;
+    var bar = grid.querySelector('.psplit'), side = grid.querySelector('.pside');
+    grid.style.setProperty('--psw', sideW() + 'px');
+    bar.title = 'Drag to resize – double-click to reset';
+    bar.setAttribute('role', 'separator'); bar.setAttribute('aria-orientation', 'vertical'); bar.tabIndex = 0;
+    function set(w) { var max = Math.max(260, grid.clientWidth - 320); w = Math.round(Math.min(max, Math.max(200, w))); grid.style.setProperty('--psw', w + 'px'); return w; }
+    bar.addEventListener('pointerdown', function (e) {
+      e.preventDefault(); bar.setPointerCapture(e.pointerId); document.body.classList.add('dragging');
+      var x0 = e.clientX, w0 = side.offsetWidth, w = w0;
+      function mv(ev) { w = set(w0 - (ev.clientX - x0)); }
+      function up() { bar.removeEventListener('pointermove', mv); bar.removeEventListener('pointerup', up); document.body.classList.remove('dragging'); lsSet('ec-pside-w', String(w)); }
+      bar.addEventListener('pointermove', mv); bar.addEventListener('pointerup', up);
+    });
+    bar.addEventListener('dblclick', function () { set(320); lsSet('ec-pside-w', '320'); });
+    bar.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0; if (!d) return;
+      e.preventDefault(); lsSet('ec-pside-w', String(set(side.offsetWidth + d)));
+    });
+  }
   function clearMarks(rv) { [].forEach.call(rv.querySelectorAll('.hl,.hl-src'), function (x) { x.classList.remove('hl', 'hl-src'); }); }
   function drawRead() {
     var rv = $('pRead'); if (!rv || !cur) return;
-    rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><aside class="pside">' + sideHtml(cur) + '</aside></div>';
+    rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(cur) + '</aside></div>';
+    wireSplit(rv.querySelector('.pgrid'));
+    // remember what is expanded (toggle does not bubble -> capture)
+    rv.addEventListener('toggle', function (e) {
+      var d = e.target;
+      if (d.matches && d.matches('details.rblock')) openB[d.dataset.bid] = d.open;
+      else if (d.matches && d.matches('.pside li > details')) openE[d.parentNode.dataset.id] = d.open;
+    }, true);
     rv.onclick = function (e) {
       var mon = e.target.closest('.rmon');
       if (mon) {
@@ -491,21 +530,22 @@
       if (q) {
         clearMarks(rv); q.classList.add('hl');
         var it = rv.querySelector('.pside li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
-        if (it) { it.classList.add('hl'); it.closest('details').open = true; it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        if (it) { it.classList.add('hl'); it.closest('details.rside').open = true; it.querySelector('details').open = true; it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
         return;
       }
       // Entry in the side list -> mark everywhere it appears (click again to clear)
       var s = e.target.closest('.pside li[data-id]');
-      if (s) {
-        var on = s.classList.contains('hl-src'); clearMarks(rv);
-        if (on) return;
+      if (s && !e.target.closest('li > details > div')) {
+        var det = s.querySelector('details'), onSum = !!e.target.closest('summary'), willOpen = !det.open;
+        if (!onSum) det.open = willOpen;          // click on the row (not the name) also toggles
+        clearMarks(rv);
+        if (!willOpen) return;                    // closing = clear the highlight
         s.classList.add('hl', 'hl-src');
         var hits = rv.querySelectorAll('.pmain .ql[data-k="' + s.dataset.k + '"][data-id="' + s.dataset.id + '"]');
-        [].forEach.call(hits, function (x) { x.classList.add('hl'); });
-        if (hits.length) hits[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        [].forEach.call(hits, function (x) { x.classList.add('hl'); var bl = x.closest('details.rblock'); if (bl && !bl.open) bl.open = true; });
+        if (hits.length) setTimeout(function () { hits[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30);
       }
     };
-    rv.onkeydown = function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.pside li[data-id]')) { e.preventDefault(); e.target.click(); } };
   }
 
   // ---- Export / print ----
@@ -520,7 +560,10 @@
   }
   function printPrep() {
     if (mode !== 'read') { mode = 'read'; lsSet('ec-prep-mode', 'read'); draw(); }
+    var rv = $('pRead'), was = rv ? [].map.call(rv.querySelectorAll('details'), function (d) { return d.open; }) : [];
+    if (rv) [].forEach.call(rv.querySelectorAll('details'), function (d) { d.open = true; });
     document.body.classList.add('print-prep'); window.print();
+    if (rv) [].forEach.call(rv.querySelectorAll('details'), function (d, i) { d.open = was[i]; });
     setTimeout(function () { document.body.classList.remove('print-prep'); }, 500);
   }
 

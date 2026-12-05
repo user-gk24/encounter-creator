@@ -413,18 +413,18 @@ label.chk input{width:auto}
 .phead .grid{grid-template-columns:minmax(0,1fr) minmax(0,220px)}
 
 /* Session prep: main column + side list (people, locations) */
-.pgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,320px);gap:16px;align-items:start}
+.pgrid{display:grid;grid-template-columns:minmax(0,1fr) 12px var(--psw,320px);gap:6px;align-items:start}
 .pside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px}
 body.split .pside{max-height:calc(100dvh - 140px)}
 .pside fieldset{margin:0}
-@container (max-width: 900px){.pgrid{grid-template-columns:minmax(0,1fr)}.pside{position:static;max-height:none;order:-1}}
+@container (max-width: 900px){.pgrid{grid-template-columns:minmax(0,1fr)}.pside{position:static;max-height:none;order:-1}.psplit{display:none}}
 .ploc{display:grid;gap:4px;margin-bottom:8px}
 .ploc .top{display:flex;gap:6px;align-items:center}
 .ppart.isloc{border-left-color:#7a6a2f}
 .paddmon .paddloc{width:auto}
 /* Read mode side list */
 .preadwrap .pside{background:var(--sb-bg);color:var(--sb-ink);font:13px/1.45 "Libre Baskerville",Georgia,serif;padding:10px 12px;border-top:4px solid var(--sb-red);border-bottom:4px solid var(--sb-red);box-shadow:0 0 6px rgba(0,0,0,.35);gap:6px}
-.rside summary{font:400 1.1rem "Bitter",Georgia,serif;color:var(--sb-red);font-variant:small-caps;cursor:pointer;border-bottom:1px solid var(--sb-red);padding-bottom:2px}
+.rside > summary{font:400 1.1rem "Bitter",Georgia,serif;color:var(--sb-red);font-variant:small-caps;cursor:pointer;border-bottom:1px solid var(--sb-red);padding-bottom:2px}
 .rside ul{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:4px}
 .rside li{padding:5px 8px;border-radius:4px;border:1px solid transparent;cursor:pointer;transition:background .2s,border-color .2s}
 .rside li:hover{background:rgba(122,32,13,.07)}
@@ -438,3 +438,25 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 .pread .ql.hl{background:#f3d9a4;box-shadow:0 0 0 2px #f3d9a4}
 .pread .rlocp{padding-left:10px;border-left:3px solid #7a6a2f}
 @media print{.pgrid{display:block}.pside{position:static;max-height:none;margin-top:14px;box-shadow:none}.rside li.hl,.pread .ql.hl{background:none;box-shadow:none}}
+
+/* Resizable split between main column and side list */
+.psplit{align-self:stretch;min-height:120px;cursor:col-resize;touch-action:none;border-radius:4px;position:relative}
+.psplit::after{content:"";position:absolute;top:0;bottom:0;left:5px;width:2px;background:var(--line);border-radius:2px}
+.psplit:hover::after,.psplit:focus-visible::after,body.dragging .psplit::after{background:var(--accent);width:4px;left:4px}
+/* Collapsible blocks and entries in read mode */
+.pread details.rblock{margin:2px 0}
+.pread details.rblock > summary{list-style:none;cursor:pointer}
+.pread details.rblock > summary::-webkit-details-marker{display:none}
+.pread details.rblock > summary h3{display:flex;align-items:baseline;gap:4px}
+.pread details.rblock > summary h3::before{content:"▸";font-size:.8em;color:var(--sb-red);width:1em;flex:none;transition:transform .15s}
+.pread details.rblock[open] > summary h3::before{transform:rotate(90deg)}
+.pread details.rblock > summary:hover h3{background:rgba(122,32,13,.05)}
+.pread .rbody{padding-left:1.2em}
+.rside li{padding:0;border:1px solid transparent}
+.rside li > details > summary{list-style:none;cursor:pointer;padding:5px 8px;border-radius:4px}
+.rside li > details > summary::-webkit-details-marker{display:none}
+.rside li > details > summary::before{content:"▸";display:inline-block;width:1em;color:var(--sb-red);font-size:.8em;transition:transform .15s}
+.rside li > details[open] > summary::before{transform:rotate(90deg)}
+.rside li > details > div{padding:0 8px 6px 22px;font-size:.92em}
+.rside li:hover{background:rgba(122,32,13,.07)}
+@media print{.psplit{display:none}.pread details.rblock > summary h3::before,.rside li > details > summary::before{content:none}}
