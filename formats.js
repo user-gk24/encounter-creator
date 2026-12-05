@@ -137,8 +137,8 @@
   // Text of a file -> {monsters, notes}
   function parseText(text) {
     var clean = String(text).replace(/^﻿/, '').replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl');
-    var j = JSON.parse(clean), list = Array.isArray(j) ? j : [j], notes = [], out = [], srd = [], unknown = 0;
-    list.forEach(function (o) { if (isEC(o)) out.push(tidyEC(o)); else if (isSRD(o)) srd.push(o); else unknown++; });
+    var j = JSON.parse(clean), list = Array.isArray(j) ? j : [j], notes = [], out = [], srd = [], preps = [], unknown = 0;
+    list.forEach(function (o) { if (o && o.format === 'EncounterCreatorSessionPrep') preps.push(o); else if (isEC(o)) out.push(tidyEC(o)); else if (isSRD(o)) srd.push(o); else unknown++; });
     // SRD duplicates (old and new name for the same monster): keep the one whose slug fits the name
     var byName = {};
     srd.forEach(function (m) { (byName[m.name] = byName[m.name] || []).push(m); });
@@ -148,13 +148,13 @@
       out.push(fromSRD(keep, notes));
     });
     if (unknown) notes.push({ name: '', msg: unknown + ' entr' + (unknown === 1 ? 'y is' : 'ies are') + ' not a stat block and were skipped.' });
-    if (!out.length) throw new Error('No stat blocks found in this file.');
-    return { monsters: out, notes: notes };
+    if (!out.length && !preps.length) throw new Error('No stat blocks or session preps found in this file.');
+    return { monsters: out, notes: notes, preps: preps };
   }
   function readFiles(files) {
-    var all = { monsters: [], notes: [] }, bad = [];
+    var all = { monsters: [], notes: [], preps: [] }, bad = [];
     return Promise.all([].map.call(files, function (f) {
-      return f.text().then(function (t) { var r = parseText(t); all.monsters = all.monsters.concat(r.monsters); all.notes = all.notes.concat(r.notes); })
+      return f.text().then(function (t) { var r = parseText(t); all.monsters = all.monsters.concat(r.monsters); all.notes = all.notes.concat(r.notes); all.preps = all.preps.concat(r.preps || []); })
         .catch(function (e) { bad.push(f.name + ' (' + e.message + ')'); });
     })).then(function () { if (bad.length) all.notes.push({ name: '', msg: 'Could not read: ' + bad.join(', ') }); return all; });
   }
@@ -271,6 +271,10 @@
 
   // Entry point for all import buttons. ctx: 'builder' | 'viewer' | 'cloud'
   function handle(res, ctx) {
+    // Session preps are opened in the Session Prep tab
+    var pp = res.preps && res.preps.length && window.Prep ? window.Prep.importPreps(res.preps) : null;
+    if (!res.monsters.length) return Promise.resolve(pp);
+    if (ctx === 'prep') ctx = 'viewer';
     var single = res.monsters.length === 1 && !res.notes.some(function (n) { return !n.name; });
     if (single && ctx === 'builder') return openInBuilder(res.monsters[0]).then(function () {
       if (res.notes.length) alert('Imported with notes:\n• ' + res.notes.map(function (n) { return n.msg; }).join('\n• '));
@@ -286,7 +290,7 @@
     handleText: function (text, ctx) { return Promise.resolve().then(function () { return handle(parseText(text), ctx); }); },
     handleFiles: function (files, ctx) {
       return readFiles(files).then(function (res) {
-        if (!res.monsters.length) throw new Error(res.notes.map(function (n) { return n.msg; }).join('\n') || 'No stat blocks found.');
+        if (!res.monsters.length && !res.preps.length) throw new Error(res.notes.map(function (n) { return n.msg; }).join('\n') || 'No stat blocks found.');
         return handle(res, ctx);
       });
     }

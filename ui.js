@@ -3,47 +3,63 @@
   var $ = function (i) { return document.getElementById(i); };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  var TABS = ['builder', 'viewer', 'friends'];
+  var TABS = ['builder', 'viewer', 'prep', 'friends'], SPLIT = ['builder', 'viewer', 'prep'];
+  var NAMES = { builder: 'Builder', viewer: 'Viewer', prep: 'Session Prep', friends: 'Friends' };
   var HINTS = {
     builder: 'Fill in the form and the stat block updates as you type.',
     viewer: 'Show several stat blocks at once.',
+    prep: 'Plan your session: scenes, encounters, riddles and people.',
     friends: 'Approve who may save monsters.'
   };
   var body = document.body, ws = $('ws');
-  var panes = { builder: $('view-builder'), viewer: $('view-viewer'), friends: $('view-friends') };
-  var split = lsGet('ec-split') === '1', swap = lsGet('ec-swap') === '1';
+  var panes = { builder: $('view-builder'), viewer: $('view-viewer'), prep: $('view-prep'), friends: $('view-friends') };
+  var split = lsGet('ec-split') === '1';
+  // Which two views are shown side by side
+  var L = SPLIT.indexOf(lsGet('ec-split-left')) > -1 ? lsGet('ec-split-left') : (lsGet('ec-swap') === '1' ? 'viewer' : 'builder');
+  var R = SPLIT.indexOf(lsGet('ec-split-right')) > -1 ? lsGet('ec-split-right') : (L === 'viewer' ? 'builder' : 'viewer');
+  if (L === R) R = SPLIT.filter(function (x) { return x !== L; })[0];
   var fromHash = location.hash.slice(1);
   var tab = TABS.indexOf(fromHash) > -1 ? fromHash : (TABS.indexOf(lsGet('ec-tab')) > -1 ? lsGet('ec-tab') : 'builder');
   var wide = window.matchMedia('(min-width: 900px)');
+  function setSides(l, r) { L = l; R = r; lsSet('ec-split-left', L); lsSet('ec-split-right', R); }
 
   function apply() {
     var sp = split && wide.matches && tab !== 'friends';
     body.classList.toggle('split', sp);
-    ws.classList.toggle('swap', sp && swap);
-    panes.builder.hidden = !(tab === 'builder' || sp);
-    panes.viewer.hidden = !(tab === 'viewer' || sp);
-    panes.friends.hidden = tab !== 'friends';
+    Object.keys(panes).forEach(function (k) {
+      var p = panes[k], vis = sp ? (k === L || k === R) : k === tab;
+      p.hidden = !vis;
+      p.classList.toggle('pane-left', sp && k === L);
+      p.classList.toggle('pane-right', sp && k === R);
+      p.style.order = sp ? (k === L ? '0' : '2') : '';
+    });
     $('divider').hidden = !sp;
     [].forEach.call(document.querySelectorAll('.navitem'), function (b) {
-      var t = b.dataset.tab, on = t === tab || (sp && (t === 'builder' || t === 'viewer'));
+      var t = b.dataset.tab, on = sp ? (t === L || t === R) : t === tab;
       b.classList.toggle('active', on);
       b.setAttribute('aria-current', on ? 'page' : 'false');
     });
     body.dataset.tab = sp ? 'split' : tab;
-    $('tabHint').textContent = sp ? 'Build on one side, view other stat blocks on the other.' : HINTS[tab];
+    $('tabHint').textContent = sp ? NAMES[L] + ' and ' + NAMES[R] + ' side by side.' : HINTS[tab];
     $('splitToggle').checked = split;
     $('splitToggle').disabled = !wide.matches;
     $('splitNote').hidden = wide.matches;
-    $('swapToggle').checked = swap;
-    $('swapToggle').disabled = !split || !wide.matches;
+    $('splitLeft').value = L; $('splitRight').value = R;
+    $('splitLeft').disabled = $('splitRight').disabled = !split || !wide.matches;
+    window.dispatchEvent(new Event('ec-layout'));
   }
-  function show(t) {
+  // Show a view. In split screen it replaces the other side (not the one it was opened from).
+  function show(t, from) {
     if (TABS.indexOf(t) < 0) t = 'builder';
+    if (split && wide.matches && t !== 'friends' && t !== L && t !== R) {
+      if (from === R) setSides(t, R); else setSides(L, t);
+    }
     tab = t; lsSet('ec-tab', t);
     if (location.hash !== '#' + t) history.replaceState(null, '', location.pathname + location.search + '#' + t);
     apply(); closeDrawer();
   }
-  window.UI = { show: show, tab: function () { return tab; } };
+  function visible(t) { return !panes[t].hidden; }
+  window.UI = { show: show, tab: function () { return tab; }, visible: visible };
 
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
@@ -64,8 +80,9 @@
   window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (TABS.indexOf(t) > -1 && t !== tab) show(t); });
 
   // ---- Split screen ----
-  $('splitToggle').onchange = function () { split = this.checked; lsSet('ec-split', split ? '1' : '0'); if (split && tab === 'friends') tab = 'builder'; apply(); };
-  $('swapToggle').onchange = function () { swap = this.checked; lsSet('ec-swap', swap ? '1' : '0'); apply(); };
+  $('splitToggle').onchange = function () { split = this.checked; lsSet('ec-split', split ? '1' : '0'); if (split && tab === 'friends') tab = L; apply(); };
+  $('splitLeft').onchange = function () { var v = this.value; setSides(v, v === R ? L : R); apply(); };
+  $('splitRight').onchange = function () { var v = this.value; setSides(v === L ? R : L, v); apply(); };
   if (wide.addEventListener) wide.addEventListener('change', apply);
   var pct = Number(lsGet('ec-split-pct')) || 55;
   function setPct(p) { pct = Math.min(80, Math.max(20, p)); ws.style.setProperty('--split', pct + '%'); }
@@ -75,7 +92,7 @@
     e.preventDefault(); div.setPointerCapture(e.pointerId); body.classList.add('dragging');
     function mv(ev) {
       var r = ws.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * 100;
-      setPct(ws.classList.contains('swap') ? 100 - x : x);
+      setPct(x);
     }
     function up() { div.removeEventListener('pointermove', mv); div.removeEventListener('pointerup', up); body.classList.remove('dragging'); lsSet('ec-split-pct', String(Math.round(pct))); }
     div.addEventListener('pointermove', mv); div.addEventListener('pointerup', up);
@@ -83,7 +100,7 @@
   div.addEventListener('dblclick', function () { setPct(55); lsSet('ec-split-pct', '55'); });
   div.addEventListener('keydown', function (e) {
     var d = e.key === 'ArrowLeft' ? -2 : e.key === 'ArrowRight' ? 2 : 0;
-    if (!d) return; e.preventDefault(); setPct(pct + (ws.classList.contains('swap') ? -d : d)); lsSet('ec-split-pct', String(Math.round(pct)));
+    if (!d) return; e.preventDefault(); setPct(pct + d); lsSet('ec-split-pct', String(Math.round(pct)));
   });
 
   // ---- Collapsible monster list (builder) ----

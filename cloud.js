@@ -144,7 +144,9 @@ async function openMonster(m) {
 }
 
 // ---- Bridge for the viewer and the menu (classic scripts) ----
-const cloudListeners = [];
+const cloudListeners = [], prepListeners = [];
+let prepList = [];
+function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
 function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
 window.ECCloud = {
   list: () => monsters,
@@ -153,6 +155,16 @@ window.ECCloud = {
   onChange: fn => { cloudListeners.push(fn); },
   open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); },
   isFriend: () => !!user && friend,
+  // Session preps: users/{uid}/preps/{prepId}
+  preps: {
+    onChange: fn => { prepListeners.push(fn); fn(prepList); },
+    save: async p => {
+      if (!user || !friend) throw new Error('Only friends can store session preps in the cloud.');
+      const data = JSON.parse(JSON.stringify(p));
+      await setDoc(doc(db, 'users', user.uid, 'preps', p.id), { title: p.title || '', date: p.date || '', updated: p.updated || Date.now(), data });
+    },
+    remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'preps', id)); }
+  },
   // Save many stat blocks (used by the import dialog)
   saveMany: async (list, opts = {}) => {
     if (!user || !friend) throw new Error('Only friends can store encounters.');
@@ -342,6 +354,7 @@ onAuthStateChanged(auth, u => {
   document.body.classList.remove('is-admin', 'has-req');
   if ($('navReq')) $('navReq').textContent = '';
   monsters = []; notifyCloud();
+  prepList = []; notifyPreps();
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
@@ -359,6 +372,10 @@ onAuthStateChanged(auth, u => {
       checked = true;
     }, e => msg('Could not check access: ' + e.message)));
   }
+  extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'preps'), snap => {
+    prepList = snap.docs.map(d => d.data().data).filter(Boolean).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+    notifyPreps();
+  }, e => console.warn('Session preps:', e.message)));
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderList(); notifyCloud();

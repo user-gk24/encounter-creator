@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monster Stat Block Builder</title>
-<link rel="stylesheet" href="fonts.css?v=20261205c">
-<link rel="stylesheet" href="style.css?v=20261205c">
+<link rel="stylesheet" href="fonts.css?v=20261205e">
+<link rel="stylesheet" href="style.css?v=20261205e">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -15,10 +15,12 @@
 <div class="dhead"><button type="button" id="drawerClose" class="menubtn mclose" aria-label="Close menu">✕</button><div class="dtitle">Monster Stat Block Builder</div></div>
 <button type="button" class="navitem" data-tab="builder">Builder</button>
 <button type="button" class="navitem" data-tab="viewer">Viewer</button>
+<button type="button" class="navitem" data-tab="prep">Session Prep</button>
 <button type="button" class="navitem admin-only" data-tab="friends">Friends <span id="navReq" class="navbadge"></span></button>
 <div class="dsec">Layout</div>
-<label class="navsw"><input type="checkbox" id="splitToggle"> Split screen (Builder + Viewer)</label>
-<label class="navsw"><input type="checkbox" id="swapToggle"> Viewer on the left</label>
+<label class="navsw"><input type="checkbox" id="splitToggle"> Split screen</label>
+<div class="splitsel"><label class="navsel">Left<select id="splitLeft"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option></select></label>
+<label class="navsel">Right<select id="splitRight"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option></select></label></div>
 <div id="splitNote" class="dnote" hidden>Split screen needs a wider window.</div>
 <div class="dsec">Settings</div>
 <label class="navsel">Stat block style<select id="styleSel"><option value="2024">2024 (Monster Manual 2024 / SRD 5.2)</option><option value="2014">2014 (classic)</option></select></label>
@@ -105,6 +107,17 @@
 <div id="vGrid" class="vgrid"></div>
 </div>
 </section>
+<section id="view-prep" class="pane" aria-label="Session prep" hidden>
+<div class="prep">
+<section class="cloud plist" aria-label="Session preps">
+<div class="crow"><b>Session preps</b><span class="lright"><button type="button" class="link" id="pListToggle" aria-controls="pListWrap">Hide list ▴</button></span></div>
+<div class="crow"><button type="button" id="pNew">New session prep</button><button type="button" class="ghost" id="pImport">Import JSON…</button><input type="file" id="pFiles" accept=".json,application/json" multiple hidden></div>
+<div id="pListWrap"><input id="pSearch" placeholder="Search session preps..." aria-label="Search session preps" autocomplete="off"><ul id="pList"></ul></div>
+<div id="pMsg" class="cmsg"></div>
+</section>
+<div id="pEditor"></div>
+</div>
+</section>
 <section id="view-friends" class="pane" aria-label="Friends" hidden>
 <div class="friends">
 <h2>Friends</h2>
@@ -116,12 +129,13 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261205c"></script>
-<script src="app.js?v=20261205c"></script>
-<script src="autosave.js?v=20261205c"></script>
-<script src="viewer.js?v=20261205c"></script>
-<script src="ui.js?v=20261205c"></script>
-<script src="formats.js?v=20261205c"></script>
-<script type="module" src="cloud.js?v=20261205c"></script>
+<script src="vendor/html2canvas.min.js?v=20261205e"></script>
+<script src="app.js?v=20261205e"></script>
+<script src="autosave.js?v=20261205e"></script>
+<script src="viewer.js?v=20261205e"></script>
+<script src="prep.js?v=20261205e"></script>
+<script src="ui.js?v=20261205e"></script>
+<script src="formats.js?v=20261205e"></script>
+<script type="module" src="cloud.js?v=20261205e"></script>
 </body>
 </html>

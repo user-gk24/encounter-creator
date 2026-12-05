@@ -32,7 +32,7 @@
     Promise.resolve(p).then(function (r) {
       if (r === null || r === undefined) return importJSONData(it.data);   // not in the cloud list (e.g. logged out)
       return r;
-    }).then(function (ok) { if (ok !== false && window.UI) window.UI.show('builder'); })
+    }).then(function (ok) { if (ok !== false && window.UI) window.UI.show('builder', 'viewer'); })
       .catch(function (e) { alert('Could not open: ' + e.message); });
   }
 
