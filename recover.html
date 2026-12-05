@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encounter Creator – Recover session preps</title>
+<style>
+  body{font:15px/1.5 system-ui,sans-serif;background:#1a1918;color:#ece8e2;margin:0;padding:20px;max-width:1100px}
+  h1{font-size:1.4rem;margin:0 0 4px}
+  p{color:#bdb6ad;margin:4px 0 14px}
+  button{font:inherit;cursor:pointer;border-radius:4px;padding:5px 12px;border:1px solid #c4553f;background:#c4553f;color:#fff}
+  button.ghost{background:transparent;color:#e07a63}
+  table{border-collapse:collapse;width:100%;margin-top:10px}
+  th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #3d3a36;vertical-align:top;font-size:.92rem}
+  th{color:#a09a92;font-weight:600}
+  .src{font-size:.8rem;color:#a09a92}
+  .new{color:#7bd389;font-weight:700}
+  #status{margin:10px 0;color:#e0c070}
+  code{background:#262422;padding:1px 4px;border-radius:3px}
+</style>
+</head>
+<body>
+<h1>Recover session preps</h1>
+<p>This page only <b>reads</b> what is stored in this browser – it changes nothing. Every version found can be downloaded as a JSON file
+and imported again in the Session Prep tab (<b>Import JSON…</b>). Open this page in the same browser and on the same address you worked with
+(online version or local file).</p>
+<button id="scan">Search again</button> <button class="ghost" id="all">Download all as one file</button>
+<div id="status">Searching…</div>
+<table><thead><tr><th>Session</th><th>Last change</th><th>Content</th><th>Found in</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+<script>
+(function(){
+  var found=[];
+  function $(i){return document.getElementById(i)}
+  function isPrep(o){return o&&typeof o==='object'&&o.format==='EncounterCreatorSessionPrep'&&Array.isArray(o.blocks)}
+  function add(p,where){if(isPrep(p))found.push({p:p,where:where})}
+  // Firestore stores documents as {fields:{name:{stringValue:…}}} – turn that back into normal JSON
+  function fromValue(v){
+    if(!v||typeof v!=='object')return v;
+    if('stringValue' in v)return v.stringValue;
+    if('integerValue' in v)return Number(v.integerValue);
+    if('doubleValue' in v)return Number(v.doubleValue);
+    if('booleanValue' in v)return v.booleanValue;
+    if('nullValue' in v)return null;
+    if('timestampValue' in v)return v.timestampValue;
+    if('mapValue' in v)return fromFields((v.mapValue||{}).fields||{});
+    if('arrayValue' in v)return ((v.arrayValue||{}).values||[]).map(fromValue);
+    return null;
+  }
+  function fromFields(f){var o={};for(var k in f)o[k]=fromValue(f[k]);return o}
+  function walk(x,where,depth){
+    if(!x||typeof x!=='object'||depth>12)return;
+    if(x.fields&&x.fields.data&&x.fields.data.mapValue){try{var d=fromFields(x.fields);add(d.data,where)}catch(e){}}
+    if(Array.isArray(x))x.forEach(function(y){walk(y,where,depth+1)});
+    else for(var k in x){if(k!=='fields')walk(x[k],where,depth+1)}
+  }
+  function readDb(name){
+    return new Promise(function(res){
+      var r=indexedDB.open(name);
+      r.onerror=function(){res()};
+      r.onupgradeneeded=function(){r.transaction.abort();res()};
+      r.onsuccess=function(){
+        var db=r.result,stores=[].slice.call(db.objectStoreNames),left=stores.length;
+        if(!left){db.close();return res()}
+        stores.forEach(function(s){
+          var label=/mutation/i.test(s)?'Firebase: changes not yet sent to the cloud':'Firebase cache ('+s+')';
+          try{
+            var q=db.transaction(s,'readonly').objectStore(s).openCursor();
+            q.onsuccess=function(){var c=q.result;if(c){walk(c.value,label,0);c.continue()}else if(--left===0){db.close();res()}};
+            q.onerror=function(){if(--left===0){db.close();res()}};
+          }catch(e){if(--left===0){db.close();res()}}
+        });
+      };
+    });
+  }
+  function scan(){
+    found=[];$('status').textContent='Searching…';
+    // 1) this browser's list, drafts and backups
+    try{(JSON.parse(localStorage.getItem('ec-preps'))||[]).forEach(function(p){add(p,'This browser (list)')})}catch(e){}
+    try{var d=JSON.parse(localStorage.getItem('ec-prep-draft')||'null');if(d&&d.prep)add(d.prep,'Unsaved draft')}catch(e){}
+    try{var ds=JSON.parse(localStorage.getItem('ec-prep-drafts')||'{}');Object.keys(ds).forEach(function(k){if(ds[k]&&ds[k].prep)add(ds[k].prep,'Unsaved draft')})}catch(e){}
+    // 2) version history + Firebase offline cache (IndexedDB)
+    var dbs=indexedDB.databases?indexedDB.databases():Promise.resolve([]);
+    dbs.then(function(list){
+      var names=list.map(function(x){return x.name}).filter(function(n){return /firestore|ec-prep-history/i.test(n||'')});
+      return Promise.all(names.map(function(n){return n==='ec-prep-history'?readHistory():readDb(n)}));
+    }).catch(function(){}).then(show);
+  }
+  function readHistory(){
+    return new Promise(function(res){
+      var r=indexedDB.open('ec-prep-history');
+      r.onerror=function(){res()};
+      r.onsuccess=function(){var db=r.result;if(!db.objectStoreNames.contains('v')){db.close();return res()}
+        var q=db.transaction('v','readonly').objectStore('v').openCursor();
+        q.onsuccess=function(){var c=q.result;if(c){if(c.value&&c.value.prep)add(c.value.prep,'Version history ('+new Date(c.value.at).toLocaleString()+')');c.continue()}else{db.close();res()}};
+        q.onerror=function(){db.close();res()};
+      };
+    });
+  }
+  function words(p){var n=0;function t(s){n+=String(s||'').split(/\s+/).filter(Boolean).length}
+    t(p.notes);(p.npcs||[]).forEach(function(x){t(x.description)});(p.locations||[]).forEach(function(x){t(x.description)});
+    (p.blocks||[]).forEach(function(b){t(b.description);(b.story||[]).forEach(function(s){t(s.text)})});return n}
+  function show(){
+    // newest first; mark the newest version of every session
+    found.sort(function(a,b){return (b.p.updated||0)-(a.p.updated||0)});
+    var newest={};found.forEach(function(f){if(!newest[f.p.id])newest[f.p.id]=f});
+    var tb=$('rows');tb.innerHTML='';
+    found.forEach(function(f,i){
+      var p=f.p,tr=document.createElement('tr');
+      var when=p.updated?new Date(p.updated).toLocaleString():'unknown';
+      tr.innerHTML='<td><b></b><div class="src"></div></td><td></td><td></td><td class="src"></td><td><button>Download</button></td>';
+      tr.children[0].querySelector('b').textContent=p.title||'Untitled session';
+      tr.children[0].querySelector('div').textContent=newest[p.id]===f?'newest version found':'';
+      if(newest[p.id]===f)tr.children[0].querySelector('div').className='new';
+      tr.children[1].textContent=when;
+      tr.children[2].textContent=(p.blocks||[]).length+' blocks · '+(p.npcs||[]).length+' people · '+(p.locations||[]).length+' locations · ~'+words(p)+' words';
+      tr.children[3].textContent=f.where;
+      tr.querySelector('button').onclick=function(){download([p],(p.title||'session-prep').replace(/[^\w-]+/g,'-').toLowerCase()+'-'+(p.updated||i)+'.json')};
+      tb.appendChild(tr);
+    });
+    $('status').textContent=found.length?found.length+' version(s) found. The newest version of each session is marked green.':'Nothing found in this browser. Try the other browser or address (online version / local file) you worked with.';
+  }
+  function download(list,name){
+    var data=list.length===1?list[0]:list;
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    a.download=name;document.body.appendChild(a);a.click();a.remove();
+  }
+  $('scan').onclick=scan;
+  $('all').onclick=function(){if(found.length)download(found.map(function(f){return f.p}),'session-preps-recovered.json')};
+  scan();
+})();
+</script>
+</body>
+</html>
