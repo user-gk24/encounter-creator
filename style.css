@@ -247,3 +247,77 @@ body.resizing{user-select:none;cursor:nwse-resize}
 .vlist .vltoggle{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;font-size:.85rem}
 #vListWrap[hidden]{display:none}
 .vlist li.active .open b{color:var(--accent)}
+
+/* Expertise, custom values, warnings */
+.chips label.exp{background:var(--sb-red);border-color:var(--sb-red);color:#fff}
+.chips label.exp span::after{content:" ×2";font-weight:700}
+.fold .hint,summary .hint{color:var(--mute);font-size:.8rem;font-weight:400}
+p.hint{margin:4px 0 8px}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-bottom:10px}
+.cgrid input{padding:4px 6px}
+label.chk{flex-direction:row;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:.85rem;cursor:pointer}
+label.chk input{width:auto}
+.ms .addc{display:flex;gap:6px;padding:6px 4px 2px;border-top:1px solid var(--line);margin-top:4px}
+.ms .addc input{flex:1;margin:0;width:auto;font-size:.85rem;padding:4px 6px}
+.ms .addc button{padding:3px 10px;font-size:.85rem}
+.ms .panel label.custom span{font-style:italic}
+.sb .warn{color:#b3261e;font-weight:700;font-style:italic;margin:4px 0}
+
+/* SRD badge + filter */
+.lright{display:inline-flex;align-items:center;gap:12px}
+.srdf{flex-direction:row;align-items:center;gap:4px;font-size:.8rem;color:var(--mute);cursor:pointer}
+.srdf input{width:auto;margin:0}
+.srdb{font-style:normal;font-size:.7rem;border:1px solid var(--line);border-radius:3px;padding:0 4px;margin-left:6px;color:var(--mute);vertical-align:1px}
+
+/* Import dialog */
+.impdlg{width:min(640px,94vw);max-width:none;max-height:88vh;padding:16px 18px;display:none;flex-direction:column;gap:8px}
+.impdlg[open]{display:flex}
+.impdlg .ihead{display:flex;justify-content:space-between;align-items:center}
+.impdlg .ititle{font-size:1.1rem;color:var(--accent)}
+.impdlg .iclose{background:none;border:0;color:var(--ink);font-size:1.1rem;padding:2px 6px}
+.impdlg .ireport{flex:none;font-size:.85rem;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px;max-height:150px;overflow:auto}
+.impdlg .ireport[hidden]{display:none}
+.impdlg .ireport ul{margin:6px 0 0;padding-left:0;list-style:none}
+.impdlg .ireport li{padding:2px 0}
+.impdlg .ictl{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.impdlg .isearch{flex:1;min-width:160px}
+.impdlg .iall{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:.85rem}
+.impdlg .iall input{width:auto}
+.impdlg .icount{font-size:.8rem;color:var(--mute)}
+.impdlg .ilist{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:120px;border:1px solid var(--line);border-radius:4px}
+.impdlg .ilist li{border-bottom:1px solid var(--line)}.impdlg .ilist li:last-child{border-bottom:0}
+.impdlg .ilist label{flex-direction:row;align-items:center;gap:8px;padding:6px 10px;color:var(--ink);font-size:.9rem;cursor:pointer}
+.impdlg .ilist input{width:auto;margin:0}
+.impdlg .ilist .cr{color:var(--mute);font-size:.8rem}
+.impdlg .iact{display:flex;gap:8px;flex-wrap:wrap}
+.impdlg .iact button[hidden],.impdlg .iskip[hidden]{display:none}
+.impdlg .iact button:disabled{opacity:.5;cursor:default}
+.impdlg .iskip{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:.85rem}
+.impdlg .iskip select{width:auto;padding:3px 6px}
+.impdlg .iskip{flex-wrap:wrap}
+.impdlg .iprog{font-size:.85rem;color:var(--mute)}
+.impdlg .iprog:empty{display:none}
+.impdlg .ilist,.impdlg .ilist li{list-style:none}
+
+/* 2024 stat block layout */
+.sb table.ab24{margin:4px 0}
+.sb table.ab24 th{font-size:.8rem}
+.sb table.ab24 th.ab{text-align:left;padding-left:6px}
+.sb table.ab24 td{font-size:.85rem}
+.sb table.ab24 td.sc{font-weight:700}
+.sb table.ab24 .gap{width:10px}
+.sb table.ab24 th.mh{font-size:.65rem;letter-spacing:.04em;color:var(--sb-red);font-weight:400}
+.navsel{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--ink);padding:4px 2px 8px}
+.navsel select{width:100%}
+
+/* Sub-points */
+.sb ul.subs{margin:2px 0 6px;padding-left:20px;list-style:disc}
+.sb ul.subs li{margin:2px 0;padding-left:2px}
+.sb ul.subs li::marker{color:var(--sb-red)}
+.entry .subs-ed{display:grid;gap:6px;margin-left:14px;padding-left:10px;border-left:2px solid var(--line)}
+.entry .subs-ed:empty{display:none}
+.entry .sub{display:grid;gap:4px}
+.entry .sub .top{display:flex;gap:6px}
+.entry .sub textarea{min-height:44px}
+.entry .addsub{justify-self:start;padding:3px 10px;font-size:.8rem}
+.entry .rmsub{padding:4px 9px;flex:none}

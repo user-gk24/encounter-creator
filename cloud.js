@@ -156,18 +156,21 @@ window.ECCloud = {
   // Save many stat blocks (used by the import dialog)
   saveMany: async (list, opts = {}) => {
     if (!user || !friend) throw new Error('Only friends can store encounters.');
-    const have = new Set(monsters.map(m => (m.name || '').toLowerCase()));
-    let saved = 0, skipped = 0, done = 0;
+    // mode: 'skip' (default) | 'replace' | 'both' – what to do when a monster with the same name exists
+    const mode = opts.mode || (opts.skipExisting ? 'skip' : 'both');
+    const have = new Map(monsters.map(m => [(m.name || '').toLowerCase(), m.id]));
+    let saved = 0, skipped = 0, replaced = 0, done = 0;
     for (let i = 0; i < list.length; i += 10) {
       await Promise.all(list.slice(i, i + 10).map(async data => {
-        const nm = (data.basic.name || 'Unnamed').toLowerCase();
-        if (opts.skipExisting && have.has(nm)) skipped++;
-        else { await writeMonster(data, null); have.add(nm); saved++; }
+        const nm = (data.basic.name || 'Unnamed').toLowerCase(), id = have.get(nm);
+        if (id && mode === 'skip') skipped++;
+        else if (id && mode === 'replace') { await writeMonster(data, id); replaced++; }
+        else { const nid = await writeMonster(data, null); have.set(nm, nid); saved++; }
         done++; opts.onProgress?.(done, list.length);
       }));
     }
-    msg('Saved ' + saved + ' monster(s) to the cloud' + (skipped ? ', skipped ' + skipped : '') + '.');
-    return { saved, skipped };
+    msg('Saved ' + saved + ' new monster(s)' + (replaced ? ', replaced ' + replaced : '') + (skipped ? ', skipped ' + skipped : '') + '.');
+    return { saved, skipped, replaced };
   }
 };
 window.dispatchEvent(new Event('ec-cloud-ready'));

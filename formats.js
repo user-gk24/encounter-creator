@@ -14,12 +14,39 @@
   function pbFor(cr) { var v = String(cr).indexOf('/') > -1 ? 0 : Number(cr); return v >= 1 ? 2 + Math.floor((v - 1) / 4) : 2; }
   function asObj(v) { return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; }
 
+  // "Spellcasting … : At Will: A, B 1/Day Each: C" -> intro text + sub-points
+  function splitSpells(name, desc) {
+    var subs = [];
+    if (/spellcasting/i.test(name || '')) {
+      var re = /(At Will|\d+\/Day(?: Each)?):\s*/g, hits = [], mt;
+      while ((mt = re.exec(desc))) hits.push({ label: mt[1], start: mt.index, end: re.lastIndex });
+      if (hits.length) {
+        hits.forEach(function (hh, i) { subs.push({ name: hh.label, description: desc.slice(hh.end, i + 1 < hits.length ? hits[i + 1].start : desc.length).trim().replace(/[,;]$/, '') }); });
+        desc = desc.slice(0, hits[0].start).trim();
+      }
+    }
+    return { desc: desc, subs: subs };
+  }
+  // Creator files: split spell lists that are still one long text
+  function tidyEC(o) {
+    Object.keys(o.sections || {}).forEach(function (k) {
+      ((o.sections[k] || {}).entries || []).forEach(function (x) {
+        if (!x || (x.subs && x.subs.length)) return;
+        var sp = splitSpells(x.name, String(x.description || ''));
+        if (sp.subs.length) { x.description = sp.desc; x.subs = sp.subs; }
+      });
+    });
+    return o;
+  }
+
   // ---- SRD 5.2 -> Encounter Creator ----
   function entry(text, calc) {
     var mm = String(text).match(/^(.+?)\.\s+([\s\S]*)$/), name = mm ? mm[1] : '', desc = mm ? mm[2] : String(text), usage = '';
     if (calc) { var u = name.match(/^(.*\S)\s*\(([^()]+)\)$/); if (u) { name = u[1]; usage = u[2]; } }
-    if (!calc) return { name: name, kind: null, stat: null, attackType: null, range: null, damage: null, damageType: null, extraDamage: null, extraDamageType: null, description: desc };
-    return { name: name, kind: '', stat: '', attackType: 'melee-weapon', range: '', damage: '', damageType: '', extraDamage: '', extraDamageType: '', bonus: '', usage: usage, save: null, custom: '', description: desc };
+    // Spell lists ("At Will: … 2/Day Each: …") become sub-points
+    var sp = splitSpells(name, desc), subs = sp.subs; desc = sp.desc;
+    if (!calc) return { name: name, kind: null, stat: null, attackType: null, range: null, damage: null, damageType: null, extraDamage: null, extraDamageType: null, description: desc, subs: subs };
+    return { name: name, kind: '', stat: '', attackType: 'melee-weapon', range: '', damage: '', damageType: '', extraDamage: '', extraDamageType: '', bonus: '', usage: usage, save: null, custom: '', description: desc, subs: subs };
   }
   function fromSRD(m, notes) {
     var note = function (t) { notes.push({ name: m.name, msg: t }); };
@@ -111,7 +138,7 @@
   function parseText(text) {
     var clean = String(text).replace(/^﻿/, '').replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl');
     var j = JSON.parse(clean), list = Array.isArray(j) ? j : [j], notes = [], out = [], srd = [], unknown = 0;
-    list.forEach(function (o) { if (isEC(o)) out.push(o); else if (isSRD(o)) srd.push(o); else unknown++; });
+    list.forEach(function (o) { if (isEC(o)) out.push(tidyEC(o)); else if (isSRD(o)) srd.push(o); else unknown++; });
     // SRD duplicates (old and new name for the same monster): keep the one whose slug fits the name
     var byName = {};
     srd.forEach(function (m) { (byName[m.name] = byName[m.name] || []).push(m); });
@@ -161,12 +188,12 @@
   dlg.className = 'cdialog impdlg';
   dlg.innerHTML = '<div class="ihead"><b class="ititle"></b><button type="button" class="link iclose" aria-label="Close">✕</button></div>'
     + '<div class="ireport"></div>'
-    + '<div class="ictl"><input class="isearch" placeholder="Search…" aria-label="Search monsters"><label class="iall"><input type="checkbox" checked> Select all</label><span class="icount"></span></div>'
-    + '<ul class="ilist"></ul>'
     + '<div class="iact"><button type="button" data-a="builder" class="ghost">Open in builder</button><button type="button" data-a="viewer" class="ghost">Add to viewer</button>'
     + '<button type="button" data-a="cloud" class="ghost">Save to cloud</button><button type="button" data-a="files" class="ghost">Export as files</button></div>'
-    + '<label class="iskip"><input type="checkbox" checked> Skip monsters already in my list (same name)</label>'
-    + '<div class="iprog"></div>';
+    + '<label class="iskip">If a monster with the same name is already in my list: <select><option value="skip">skip it</option><option value="replace">replace it</option><option value="both">keep both</option></select></label>'
+    + '<div class="iprog"></div>'
+    + '<div class="ictl"><input class="isearch" placeholder="Search…" aria-label="Search monsters"><label class="iall"><input type="checkbox" checked> Select all</label><span class="icount"></span></div>'
+    + '<ul class="ilist"></ul>';
   document.body.appendChild(dlg);
   var q = function (s) { return dlg.querySelector(s); };
   var cur = [], sel = [];
@@ -211,8 +238,10 @@
   };
   q('[data-a=cloud]').onclick = function () {
     var l = chosen(), b = this; b.disabled = true; prog('Saving…');
-    window.ECCloud.saveMany(l, { skipExisting: q('.iskip input').checked, onProgress: function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); } })
-      .then(function (r) { prog('Saved ' + r.saved + ' monster(s) to the cloud' + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + '.'); })
+    var mode = q('.iskip select').value;
+    if (mode === 'replace' && !confirm('Monsters with the same name in your list will be overwritten (your own changes to them are lost). Continue?')) { b.disabled = false; prog(''); return; }
+    window.ECCloud.saveMany(l, { mode: mode, onProgress: function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); } })
+      .then(function (r) { prog('Saved ' + r.saved + ' new' + (r.replaced ? ', replaced ' + r.replaced : '') + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + '.'); })
       .catch(function (e) { prog('Saving failed: ' + e.message); }).then(function () { b.disabled = false; });
   };
   q('[data-a=files]').onclick = function () {
@@ -247,7 +276,7 @@
       if (res.notes.length) alert('Imported with notes:\n• ' + res.notes.map(function (n) { return n.msg; }).join('\n• '));
     });
     if (single && ctx === 'viewer') { addToViewer(res.monsters); return Promise.resolve(); }
-    if (single && ctx === 'cloud' && cloudReady()) return window.ECCloud.saveMany(res.monsters, { skipExisting: false }).then(function () {});
+    if (single && ctx === 'cloud' && cloudReady()) return window.ECCloud.saveMany(res.monsters, { mode: 'both' }).then(function () {});
     openDialog(res, ctx);
     return Promise.resolve();
   }

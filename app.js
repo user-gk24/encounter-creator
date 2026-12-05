@@ -103,6 +103,8 @@ function addEntry(sec,n,t){
    +'<div class="row atk" hidden><input class="ed" placeholder="Damage dice, e.g. 1d10" aria-label="Damage dice"><select class="edt" aria-label="Damage type"><option value="">Damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
    +'<div class="row atk" hidden><input class="ed2" placeholder="Extra damage dice (optional), e.g. 4d6" aria-label="Extra damage dice"><select class="edt2" aria-label="Extra damage type"><option value="">Extra damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'+SAVE_ROWS_HTML+'<div class="pv" hidden></div>':'')
    +'<textarea class="et" placeholder="Description'+(calc?' (type [] to insert the DC or attack bonus)':'')+'" aria-label="Description">'+esc(t||'')+'</textarea>';
+  e.insertAdjacentHTML('beforeend','<div class="subs-ed"></div><button type="button" class="ghost addsub">+ Sub-point</button>');
+  e.querySelector('.addsub').onclick=function(){var r=addSub(e);r.querySelector('.sn').focus();changed(e)};
   e.querySelector('.rm').onclick=function(){e.remove();render()};
   box.appendChild(e);
 }
@@ -146,8 +148,19 @@ function saveHtml(e,r,extra){
   var su=q('.ssu'),sx=q('.ssx');
   if(su==='custom'&&sx)h+=' <i>Success:</i> '+esc(sentence(cap(sx)));
   else if(su==='half'||(su===''&&fd))h+=' <i>Success:</i> Half damage.';
-  if(extra.trim())h+=' '+esc(extra.trim());
+  if(extra.trim())h+=' '+sbText(extra.trim());
   return h;
+}
+// Sub-points of an entry, e.g. "At Will: Detect Magic, Mage Hand" under Spellcasting
+function changed(el){el.dispatchEvent(new Event('change',{bubbles:true}))}
+function addSub(e,n,t){
+  var r=document.createElement('div');r.className='sub';
+  r.innerHTML='<div class="top"><input class="sn" placeholder="Sub-point name, e.g. At Will or 1/Day Each" aria-label="Sub-point name"><button type="button" class="ghost rmsub" aria-label="Remove sub-point">✕</button></div>'
+    +'<textarea class="sd" rows="2" placeholder="Text, e.g. Detect Magic, Mage Hand" aria-label="Sub-point text"></textarea>';
+  r.querySelector('.sn').value=n||'';r.querySelector('.sd').value=t||'';
+  r.querySelector('.rmsub').onclick=function(){r.remove();changed(e)};
+  e.querySelector('.subs-ed').appendChild(r);
+  return r;
 }
 // Formats dice as "average (NdM + mod)", e.g. 21 (2d10 + 10)
 function dmgPart(dice,mod){
@@ -194,6 +207,7 @@ window.sbStyle=(function(){try{return localStorage.getItem('ec-style')||'2024'}c
 function sbTitleCase(t){return String(t).replace(/(^|[\s(-])([a-z])/g,function(m,a,b){return a+b.toUpperCase()})}
 // Used by the builder preview and by the viewer (several stat blocks at once).
 function sbVal(v){return v==null?'':String(v)}
+function sbText(v){return esc(v).replace(/\r?\n/g,'<br>')}
 function sbAbil(data,a){var v=sbVal(data.abilities&&data.abilities[a]);return v===''?10:Number(v)}
 function sbCR(data){var i=Number(sbVal(data.details&&data.details.cr)||0);return CR[i]?i:0}
 function sbPB(data){var txt=CR[sbCR(data)][0],cr=txt.indexOf('/')>-1?0:Number(txt);return cr>=1?2+Math.floor((cr-1)/4):2}
@@ -251,7 +265,7 @@ function sbSaveHtml(sv,r,extra){
   var su=q('success'),sx=q('successText');
   if(su==='custom'&&sx)h+=' <i>Success:</i> '+esc(sentence(cap(sx)));
   else if(su==='half'||(su===''&&fd))h+=' <i>Success:</i> Half damage.';
-  if(extra.trim())h+=' '+esc(extra.trim());
+  if(extra.trim())h+=' '+sbText(extra.trim());
   return h;
 }
 // 2024 layout (Monster Manual 2024 / SRD 5.2)
@@ -285,11 +299,11 @@ function statblockParts2024(data){
   SECS.forEach(function(s){
     var sec=secs[s.id]||{},list=(sec.entries||[]).map(function(x){return sbEntry(x||{},s.id,pb,data)});
     entries[s.id]=list;
-    var es=list.filter(function(x){return x.name||x.html});
+    var es=list.filter(function(x){return x.name||x.html||x.subsHtml});
     if(!es.length)return;
     h+='<h3>'+s.title+'</h3>';
-    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO_2024;h+='<p class="intro">'+esc(it)+'</p>'}
-    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'}).join('');
+    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO_2024;h+='<p class="intro">'+sbText(it)+'</p>'}
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
   });
   return{html:h,pb:pb,hp:hp,entries:entries};
 }
@@ -299,7 +313,7 @@ function sbEntry(x,secId,pb,data){
   var calc=secId!=='traits',r=calc?sbEntryCalc(x,pb,data):null,t=sbVal(x.description);
   if(r)t=t.split('[]').join(r.value);
   var kind=sbVal(x.kind),isAtk=calc&&kind==='attack',isSave=calc&&kind==='save',built=false;
-  var html=esc(t);
+  var html=sbText(t);
   if(isAtk&&r){
     var ty=sbVal(x.attackType)||'melee-weapon',rg=sbVal(x.range).trim();
     var word=ty.indexOf('melee')===0?'reach':'range';
@@ -313,16 +327,18 @@ function sbEntry(x,secId,pb,data){
       hit=dmgPart(dice,sm)+(dt?' '+dt:'')+' damage';
       var d2=sbVal(x.extraDamage).trim(),dt2=sbVal(x.extraDamageType);if(y24)dt2=cap(dt2);
       if(d2)hit+=' plus '+dmgPart(d2,0)+(dt2?' '+dt2:'')+' damage';
-      hit+=tx?(/^[a-z]/.test(tx)?' '+esc(tx):'. '+esc(tx)):'.';
+      hit+=tx?(/^[a-z]/.test(tx)?' '+sbText(tx):'. '+sbText(tx)):'.';
       html=head+'<i>Hit:</i> '+hit;
     }else{
-      html=head+(tx?(/^hit:/i.test(tx)?'':'<i>Hit:</i> ')+esc(tx):'');
+      html=head+(tx?(/^hit:/i.test(tx)?'':'<i>Hit:</i> ')+sbText(tx):'');
     }
   }
   if(isSave&&x.save&&sbVal(x.save.ability)){html=sbSaveHtml(x.save,r,t);built=true}
   var nm=sbVal(x.name),uv=calc?sbVal(x.usage).trim():'';
   if(uv)nm=(nm||'Unnamed')+' ('+uv+')';
-  return{name:nm,html:html,r:r,isAtk:isAtk,built:built};
+  var subs=(x.subs||[]).filter(function(u){return sbVal(u.name).trim()||sbVal(u.description).trim()});
+  var subsHtml=subs.length?'<ul class="subs">'+subs.map(function(u){var n=sbVal(u.name).trim();return'<li>'+(n?'<b>'+esc(n)+(/[.:!?]$/.test(n)?'':':')+'</b> ':'')+sbText(sbVal(u.description).trim())+'</li>'}).join('')+'</ul>':'';
+  return{name:nm,html:html,r:r,isAtk:isAtk,built:built,subsHtml:subsHtml};
 }
 // Whole stat block -> {html, pb, hp, entries:{sectionId:[entry info in order]}}
 function statblockParts(data){
@@ -350,11 +366,11 @@ function statblockParts(data){
   SECS.forEach(function(s){
     var sec=secs[s.id]||{},list=(sec.entries||[]).map(function(x){return sbEntry(x||{},s.id,pb,data)});
     entries[s.id]=list;
-    var es=list.filter(function(x){return x.name||x.html});
+    var es=list.filter(function(x){return x.name||x.html||x.subsHtml});
     if(!es.length)return;
     h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
-    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO;h+='<p class="intro">'+esc(it)+'</p>'}
-    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'}).join('');
+    if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO;h+='<p class="intro">'+sbText(it)+'</p>'}
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
   });
   return{html:h,pb:pb,hp:hp,entries:entries};
 }
@@ -397,7 +413,7 @@ function render(){
         ta.placeholder='Extra text (optional), added after the save text. Type [] for the DC.';
       }
       var pv=e.querySelector('.pv'),showPv=info.isAtk||info.built;
-      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(info.name||'Action')+'.</b> '+info.html:'Choose a stat or enter a custom value.'):''}
+      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(info.name||'Action')+'.</b> '+info.html+(info.subsHtml||''):'Choose a stat or enter a custom value.'):''}
     });
   });
   $('sb').innerHTML=P.html;
@@ -496,7 +512,7 @@ function collectJSON(){
  obj.details.skillCustom={};[].forEach.call($('customSkills').querySelectorAll('input'),function(i){if(i.value!=='')obj.details.skillCustom[i.dataset.skill]=i.value});
  obj.details.gear=$('gear').value;obj.details.xpLair=$('xplair').value;obj.details.incomplete=$('incomplete').checked;
  if(window.__ecSource)obj.source=window.__ecSource;
- SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,usage:e.querySelector('.eu')?e.querySelector('.eu').value:null,save:e.querySelector('.sa')?saveData(e):null,custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,description:e.querySelector('.et').value};})}});
+ SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,usage:e.querySelector('.eu')?e.querySelector('.eu').value:null,save:e.querySelector('.sa')?saveData(e):null,custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,description:e.querySelector('.et').value,subs:[].map.call(e.querySelectorAll('.sub'),function(u){return{name:u.querySelector('.sn').value,description:u.querySelector('.sd').value}})};})}});
  return obj;
 }
 function exportJSON(){
@@ -521,7 +537,7 @@ function importJSONData(obj){
  window.__ecSource=obj.source||'';
  setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
  if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
- SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';e.querySelector('.eu').value=x.usage||'';loadSave(e,x.save);}});});render();
+ SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';e.querySelector('.eu').value=x.usage||'';loadSave(e,x.save);}(x.subs||[]).forEach(function(u){addSub(e,u.name,u.description)});});});render();
 }
 $('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ECImport.handleText(String(r.result),'builder').catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
 
