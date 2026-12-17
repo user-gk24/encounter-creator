@@ -10,12 +10,12 @@ const msg = t => { $('cloudMsg').textContent = t; };
 
 if (!firebaseConfig.apiKey || firebaseConfig.apiKey === 'PASTE_HERE') {
   msg('Cloud library not set up yet (firebase-config.js is empty).');
-  box.classList.add('off');
+  box.classList.add('off'); document.body.classList.add('cloud-off');
   throw new Error('firebase not configured');
 }
 if (location.protocol === 'file:') {
   msg('Cloud library works on the online version (not when opened as a local file).');
-  box.classList.add('off');
+  box.classList.add('off'); document.body.classList.add('cloud-off');
   throw new Error('file protocol');
 }
 
@@ -410,6 +410,7 @@ onAuthStateChanged(auth, u => {
   if (u && sessionExpired(u)) { expiredNotice = true; signOut(auth); return; }
   user = u;
   box.classList.toggle('in', !!u);
+  document.body.classList.toggle('cloud-in', !!u);   // login area in the header (every page)
   if (unsub) { unsub(); unsub = null; }
   extraUnsubs.forEach(f => f()); extraUnsubs = [];
   $('adminBox').hidden = true; setFriend(false);

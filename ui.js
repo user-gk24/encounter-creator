@@ -136,5 +136,9 @@
     };
   });
 
+  // ---- Version (taken from the ?v= of the scripts in index.html) ----
+  var sc = document.querySelector('script[src*="ui.js"]'), vm = sc && sc.getAttribute('src').match(/[?&]v=(\d{4})(\d{2})(\d{2})([a-z]*)/);
+  if (vm && $('appVersion')) $('appVersion').textContent = 'Version ' + vm[1] + '-' + vm[2] + '-' + vm[3] + (vm[4] ? ' (' + vm[4] + ')' : '');
+
   apply();
 })();

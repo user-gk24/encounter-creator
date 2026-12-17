@@ -587,3 +587,12 @@ main.mimain{max-width:none;margin:0;padding:0}
 .ctag{font-size:.7rem;color:var(--mute);font-weight:400}
 @media print{.pread .rsopen{display:none}}
 .pread button.ropen{background:none;border:0;padding:0;min-height:0;color:var(--sb-red);text-decoration:underline;font:inherit;font-size:.85rem;cursor:pointer;box-shadow:none}
+/* Login area in the header – on every page */
+.acct{margin-left:auto;align-self:center;font-size:.85rem;color:var(--ink);text-align:right;white-space:nowrap}
+.acct .in-only{display:none}
+body.cloud-in .acct .in-only{display:inline}
+body.cloud-in .acct .out-only,body.cloud-off .acct{display:none}
+.acct #cloudUser{font-weight:700}
+@media(max-width:600px){header.top{flex-wrap:wrap}.acct{white-space:normal;flex-basis:100%;text-align:left;margin-left:0}}
+.acct button.link{background:none;border:0;padding:0;min-height:0;color:var(--accent);text-decoration:underline;font:inherit;cursor:pointer;box-shadow:none}
+.dver{margin-top:auto;padding:16px 4px 4px;font-size:.75rem;color:var(--mute);opacity:.8}
