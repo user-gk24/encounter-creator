@@ -72,7 +72,6 @@ button.rm{padding:6px 10px;flex:none}
 .entry .row[hidden]{display:none}
 .entry .row input{flex:1;min-width:0}
 
-.entry .row select{min-width:0}
 
 .entry .pv{font-size:.85rem;padding:6px 8px;border-left:3px solid var(--accent);background:var(--panel);color:var(--ink)}
 
@@ -284,19 +283,17 @@ label.chk input{width:auto}
 .impdlg .iall input{width:auto}
 .impdlg .icount{font-size:.8rem;color:var(--mute)}
 .impdlg .ilist{list-style:none;margin:0;padding:0;overflow:auto;flex:1;min-height:120px;border:1px solid var(--line);border-radius:4px}
-.impdlg .ilist li{border-bottom:1px solid var(--line)}.impdlg .ilist li:last-child{border-bottom:0}
+.impdlg .ilist li{border-bottom:1px solid var(--line);list-style:none}.impdlg .ilist li:last-child{border-bottom:0}
 .impdlg .ilist label{flex-direction:row;align-items:center;gap:8px;padding:6px 10px;color:var(--ink);font-size:.9rem;cursor:pointer}
 .impdlg .ilist input{width:auto;margin:0}
 .impdlg .ilist .cr{color:var(--mute);font-size:.8rem}
 .impdlg .iact{display:flex;gap:8px;flex-wrap:wrap}
 .impdlg .iact button[hidden],.impdlg .iskip[hidden]{display:none}
 .impdlg .iact button:disabled{opacity:.5;cursor:default}
-.impdlg .iskip{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:.85rem}
+.impdlg .iskip{flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:.85rem;flex-wrap:wrap}
 .impdlg .iskip select{width:auto;padding:3px 6px}
-.impdlg .iskip{flex-wrap:wrap}
 .impdlg .iprog{font-size:.85rem;color:var(--mute)}
 .impdlg .iprog:empty{display:none}
-.impdlg .ilist,.impdlg .ilist li{list-style:none}
 
 /* 2024 stat block layout */
 .sb table.ab24{margin:4px 0}
@@ -424,8 +421,7 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 .preadwrap .pside{background:var(--sb-bg);color:var(--sb-ink);font:13px/1.45 "Libre Baskerville",Georgia,serif;padding:10px 12px;border-top:4px solid var(--sb-red);border-bottom:4px solid var(--sb-red);box-shadow:0 0 6px rgba(0,0,0,.35);gap:6px}
 .rside > summary{font:400 1.1rem "Bitter",Georgia,serif;color:var(--sb-red);font-variant:small-caps;cursor:pointer;border-bottom:1px solid var(--sb-red);padding-bottom:2px}
 .rside ul{list-style:none;margin:6px 0 4px;padding:0;display:grid;gap:4px}
-.rside li{padding:5px 8px;border-radius:4px;border:1px solid transparent;cursor:pointer;transition:background .2s,border-color .2s}
-.rside li:hover{background:rgba(122,32,13,.07)}
+.rside li{padding:0;border-radius:4px;border:1px solid transparent;cursor:pointer;transition:background .2s,border-color .2s}
 .rside li b{color:var(--sb-red)}
 .rside li div{font-size:.92em;margin-top:2px}
 .rside .rempty{font-style:italic;color:#6b5a48;margin:6px 0}
@@ -450,7 +446,6 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 .pread details.rblock[open] > summary h3::before{transform:rotate(90deg)}
 .pread details.rblock > summary:hover h3{background:rgba(122,32,13,.05)}
 .pread .rbody{padding-left:1.2em}
-.rside li{padding:0;border:1px solid transparent}
 .rside li > details > summary{list-style:none;cursor:pointer;padding:5px 8px;border-radius:4px}
 .rside li > details > summary::-webkit-details-marker{display:none}
 .rside li > details > summary::before{content:"▸";display:inline-block;width:1em;color:var(--sb-red);font-size:.8em;transition:transform .15s}
