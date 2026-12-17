@@ -57,7 +57,8 @@
     S.clearDraft(id);
     if (cur && cur.id === id) { S.closed(); cur = null; }
     if (x.where === 'cloud') return window.ECCloud.campaigns.remove(id);
-    S.removeLocal(id); notify();
+    var ok = S.removeLocal(id); notify();
+    if (!ok) return Promise.reject(new Error('Could not save in this browser: its storage is full or blocked.'));
     return Promise.resolve();
   }
   function moveToCloud(id) {
@@ -70,7 +71,8 @@
     if (all().some(function (y) { return y.p.id === c.id; })) c.id = newId();
     c.updated = Date.now();
     if (S.cloudOK()) return S.put(c, 'cloud').then(function () { return { where: 'cloud', p: c }; });
-    S.addLocal([c]); notify();
+    if (!S.addLocal([c])) return Promise.reject(new Error('Could not save in this browser: its storage is full or blocked.'));
+    notify();
     return Promise.resolve({ where: 'local', p: c });
   }
   S.start();

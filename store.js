@@ -20,8 +20,13 @@ var ECStore = (function () {
     var local = [], cloud = [], saveTimer = null, retryT = null;
     var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
     var T = o.titleKey;
-    try { local = (JSON.parse(lsGet(o.key)) || []).map(o.normalize); } catch (e) { local = []; }
-    function saveLocal() { lsSet(o.key, JSON.stringify(local)); }
+    var FAIL = 'Not saved – this browser\'s storage is full or blocked. Use “Export JSON” to keep your work.';
+    // What is stored right now (another tab may have changed it since)
+    function readLocal() { try { return (JSON.parse(lsGet(o.key)) || []).map(o.normalize); } catch (e) { return local.slice(); } }
+    local = readLocal();
+    // Re-read, apply one change, write back: two open tabs don't overwrite each other's entries.
+    // Returns false if this browser refused to store it (storage full or blocked).
+    function writeLocal(change) { var list = readLocal(); change(list); local = list; return lsSet(o.key, JSON.stringify(list)); }
     function api() { return o.cloud(); }
     function cloudOK() {
       return !!(window.ECCloud && window.ECCloud.loggedIn() && window.ECCloud.isFriend && window.ECCloud.isFriend() && api());
@@ -57,9 +62,14 @@ var ECStore = (function () {
       var snap = JSON.parse(JSON.stringify(c)), w = where(), mySeq = seq;
       setDraft(snap, w, base);   // crash / connection protection until saved
       if (w !== 'cloud') {
-        var i = local.findIndex(function (p) { return p.id === snap.id; });
-        if (i < 0) local.unshift(snap); else local[i] = snap;
-        saveLocal(); base = snap.updated; savedSeq = mySeq; clearDraft(snap.id, snap.updated);
+        var stored = readLocal().filter(function (p) { return p.id === snap.id; })[0];
+        if (base && !stored) {   // deleted in another tab: don't bring it back
+          setStatus('Deleted in another tab – not saved. Use “Duplicate” or “Export JSON” to keep it.', 'bad');
+          return Promise.resolve();
+        }
+        if (stored && (stored.updated || 0) > base) return conflictCopy(stored, 'local');   // changed in another tab
+        if (!putLocal(snap)) { setStatus(FAIL, 'bad'); retryT = setTimeout(persistNow, 15000); return Promise.resolve(); }
+        base = snap.updated; savedSeq = mySeq; clearDraft(snap.id, snap.updated);
         if (o.lastKey) lsSet(o.lastKey, 'local:' + snap.id);
         hist(snap, 'saved');
         setStatus('Saved in this browser', 'ok');
@@ -86,17 +96,20 @@ var ECStore = (function () {
     }
     // The cloud version was changed somewhere else (other device / other tab) while this one has
     // unsaved changes: keep both – the changes here become a separate copy.
-    function conflictCopy(fresh) {
+    function conflictCopy(fresh, w) {
       var mine = JSON.parse(JSON.stringify(cur())), oldId = mine.id;
       hist(mine, 'conflict', true);
       mine.id = newId(); mine[T] = (mine[T] || o.untitled) + ' (my changes ' + hhmm() + ')'; mine.updated = Date.now();
       clearDraft(oldId);
-      o.setCur(mine); base = 0; setDraft(mine, 'cloud', 0);
+      w = w || 'cloud';
+      o.setCur(mine); base = 0; setDraft(mine, w, 0);
       saving = true;
-      return api().save(mine).then(function () {
+      var done = w === 'cloud' ? api().save(mine)
+        : (putLocal(mine) ? Promise.resolve() : Promise.reject(new Error('storage full or blocked')));
+      return done.then(function () {
         saving = false; base = mine.updated; savedSeq = seq; clearDraft(mine.id, mine.updated);
-        if (o.lastKey) lsSet(o.lastKey, 'cloud:' + mine.id);
-        setStatus('Saved in the cloud · ' + hhmm(), 'ok');
+        if (o.lastKey) lsSet(o.lastKey, w + ':' + mine.id);
+        setStatus(w === 'cloud' ? 'Saved in the cloud · ' + hhmm() : 'Saved in this browser', 'ok');
         if (o.onConflict) o.onConflict(fresh, mine);
       }).catch(function (e) {
         saving = false; setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
@@ -131,7 +144,7 @@ var ECStore = (function () {
           p.id = newId(); p[T] = (p[T] || o.untitled) + ' (unsaved changes ' + new Date(x.at || du).toLocaleString() + ')';
         }
         p.updated = Date.now();
-        var done = isCloud ? api().save(p) : Promise.resolve(putLocal(p));
+        var done = isCloud ? api().save(p) : (putLocal(p) ? Promise.resolve() : Promise.reject(new Error('storage full')));
         return done.then(function () {
           clearDraft(id);
           var c2 = cur();
@@ -173,12 +186,28 @@ var ECStore = (function () {
 
     // ---- Lists ----
     function putLocal(p) {
-      var i = local.findIndex(function (q) { return q.id === p.id; });
-      if (i < 0) local.unshift(p); else local[i] = p;
-      saveLocal();
+      return writeLocal(function (list) {
+        var i = list.findIndex(function (q) { return q.id === p.id; });
+        if (i < 0) list.unshift(p); else list[i] = p;
+      });
     }
-    function put(p, w) { if (w === 'cloud') return api().save(p); putLocal(p); return Promise.resolve(); }
-    function removeLocal(id) { local = local.filter(function (q) { return q.id !== id; }); saveLocal(); }
+    function put(p, w) {
+      if (w === 'cloud') return api().save(p);
+      return putLocal(p) ? Promise.resolve() : Promise.reject(new Error(FAIL));
+    }
+    function removeLocal(id) { return writeLocal(function (list) { for (var i = list.length - 1; i >= 0; i--) if (list[i].id === id) list.splice(i, 1); }); }
+    function addLocal(ps) { return writeLocal(function (list) { ps.forEach(function (p) { list.unshift(p); }); }); }
+    // Another tab changed the list: show it, and show a newer version of the open entry if nothing is pending here
+    window.addEventListener('storage', function (e) {
+      if (e.key !== o.key) return;
+      local = readLocal();
+      var c = cur();
+      if (c && where() === 'local' && !dirty() && !saving) {
+        var fresh = local.filter(function (p) { return p.id === c.id; })[0];
+        if (fresh && (fresh.updated || 0) > base) { o.setCur(JSON.parse(JSON.stringify(fresh))); base = cur().updated || 0; if (o.onReplaced) o.onReplaced(); }
+      }
+      if (o.onChange) o.onChange();
+    });
     function moveToCloud(p) {
       var c = cur(), src = c && c.id === p.id ? c : p;
       return Promise.resolve(o.beforeCloud ? o.beforeCloud(src) : null).then(function () { return api().save(src); }).then(function () {
@@ -197,7 +226,7 @@ var ECStore = (function () {
       changed: changed, persist: persistNow, pending: pending, dirty: dirty, saving: function () { return saving; },
       status: function () { return stat[0] ? stat : [idle(), '']; }, idle: idle, setStatus: setStatus,
       // other entries
-      put: put, addLocal: function (list) { list.forEach(function (p) { local.unshift(p); }); saveLocal(); },
+      put: put, addLocal: addLocal,
       removeLocal: removeLocal, moveToCloud: moveToCloud, clearDraft: clearDraft
     };
   }

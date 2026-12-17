@@ -8,7 +8,12 @@
   try { items = JSON.parse(lsGet(KEY)) || []; } catch (e) { items = []; }
   function isItem(it) { return it.kind === 'item'; }
   items = items.filter(function (it) { return it && it.data && (it.data.format === 'EncounterCreatorStatBlock' || (isItem(it) && it.data.format === 'EncounterCreatorMagicItem')); });
-  function persist() { lsSet(KEY, JSON.stringify(items)); }
+  var warned = false;
+  function persist() {
+    if (lsSet(KEY, JSON.stringify(items))) { warned = false; return; }
+    if (!warned) alert('The viewer list could not be saved in this browser (storage full or blocked). It stays until you close the page.');
+    warned = true;
+  }
   function newKey() { return Math.random().toString(36).slice(2, 10); }
 
   function add(it) {

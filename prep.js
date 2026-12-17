@@ -218,7 +218,7 @@
     var pics = allImageIds(p);
     setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, p.id)) ECImages.remove(id); }); }, 0);
     if (where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
-    else S.removeLocal(p.id);
+    else if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.');
     if (p.id) S.clearDraft(p.id);
     if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
@@ -855,7 +855,7 @@
       if (p === cur) { schedule(); return; }
       p.updated = Date.now();
       if (x.where === 'cloud') S.put(p, 'cloud').catch(function (e) { alert('Could not update a session: ' + e.message); });
-      else S.put(p, 'local');
+      else S.put(p, 'local').catch(function (e) { alert('Could not update a session: ' + e.message); });
     });
     ECCampaigns.remove(c.id).catch(function (e) { alert(e.message); });
     if (campId === c.id) { campId = null; draw(); }
@@ -1041,7 +1041,8 @@
       p.updated = Date.now();
       return Promise.all(saves).then(function () {
         if (target === 'cloud') return S.put(p, 'cloud').then(function () { return p; });
-        S.addLocal([p]); return p;
+        if (!S.addLocal([p])) throw new Error('this browser\'s storage is full or blocked');
+        return p;
       });
     });
     return Promise.all(done).then(function (ps) {

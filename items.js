@@ -189,7 +189,7 @@
   function deleteItem(p, where) {
     if (!confirm('Delete the magic item "' + (p.name || 'Unnamed item') + '"? This cannot be undone.')) return;
     if (where === 'cloud') window.ECCloud.items.remove(p.id).catch(function (e) { alert(e.message); });
-    else { S.removeLocal(p.id); notify(); }
+    else { if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.'); notify(); }
     S.clearDraft(p.id);
     if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
@@ -425,7 +425,7 @@
       msg('Saving ' + todo.length + ' item(s) …');
       var C = window.ECCloud.items;
       done = (C.saveMany ? C.saveMany(todo, function (d, t) { msg('Saving ' + d + ' / ' + t + ' …'); }) : Promise.all(todo.map(function (p) { return C.save(p); })));
-    } else { S.addLocal(todo); notify(); done = Promise.resolve(); }
+    } else { if (!S.addLocal(todo)) alert('Could not save in this browser: its storage is full or blocked.'); notify(); done = Promise.resolve(); }
     return done.then(function () {
       drawList();
       if (todo.length === 1) openItem(todo[0], target);
