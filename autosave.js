@@ -32,7 +32,7 @@
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveDraft(); });
 
   function autoExport(d) {
-    var name = ((d.basic.name || 'monster').trim().replace(/[^\w-]+/g, '-').toLowerCase()) + '.json';
+    var name = fileSlug(d.basic.name, 'monster') + '.json';
     var blob = new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' });
     var fallback = function () { return saveBlob(null, blob, name); };
     // Into the results folder if it is already allowed, otherwise a normal download

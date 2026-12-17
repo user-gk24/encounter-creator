@@ -1,10 +1,6 @@
 // Campaigns: a campaign groups several session preps and holds what they share
 // (people, locations, party, notes). Storage + safe saving; the pages are drawn by prep.js.
 (function () {
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
-  function hhmm() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 
   function newCampaign(name) {
     return { format: 'EncounterCreatorCampaign', version: 1, id: newId(), name: name || '', description: '', notes: '', npcs: [], locations: [], party: [], showParty: false, showLoot: false, updated: Date.now() };

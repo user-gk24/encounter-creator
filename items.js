@@ -3,13 +3,7 @@
 // charges (+ "Regaining Charges"). Saved in the cloud for friends, in this browser otherwise.
 (function () {
   var $ = function (i) { return document.getElementById(i); };
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
-  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function btn(label, title, fn, cls) { var b = el('button', cls == null ? 'ghost' : cls, label); b.type = 'button'; if (title) { b.title = title; b.setAttribute('aria-label', title); } b.onclick = fn; return b; }
-  function h(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function hhmm() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+  function h(s) { return esc(s == null ? '' : s); }   // like esc, but null/undefined -> ''
 
   var TYPES = ['Armor', 'Potion', 'Ring', 'Rod', 'Scroll', 'Staff', 'Wand', 'Weapon', 'Wondrous Item'];
   var RARITIES = ['Common', 'Uncommon', 'Rare', 'Very Rare', 'Legendary', 'Artifact', 'Rarity Varies'];
@@ -417,7 +411,7 @@
   }
 
   // ---- Export / image / print ----
-  function fileName(it, ext) { return ((it.name || 'magic-item').trim().replace(/[^\w-]+/g, '-').toLowerCase() || 'magic-item') + ext; }
+  function fileName(it, ext) { return (fileSlug(it.name, 'magic-item') || 'magic-item') + ext; }
   function exportItem() {
     if (!cur) return; persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;

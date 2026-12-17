@@ -1,5 +1,4 @@
 var $=function(i){return document.getElementById(i)};
-var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 
 var TYPES=['aberration','beast','celestial','construct','dragon','elemental','fey','fiend','giant','humanoid','monstrosity','ooze','plant','undead'];
 var ALIGNS=['lawful good','neutral good','chaotic good','lawful neutral','neutral','chaotic neutral','lawful evil','neutral evil','chaotic evil','unaligned','any alignment','any non-good alignment','any non-lawful alignment','any non-evil alignment','any chaotic alignment','any evil alignment'];
@@ -406,7 +405,7 @@ function downloadJpeg(){
 // Uses the File System Access API (Chrome / Edge). The folder is picked once and remembered.
 // Other browsers fall back to a normal download.
 var FS_OK=!!window.showDirectoryPicker;
-function fileBase(){return($('name').value||'monster').trim().replace(/[^\w-]+/g,'-').toLowerCase()}
+function fileBase(){return fileSlug($('name').value,'monster')}
 function idb(mode,fn){
   return new Promise(function(res,rej){
     var rq=indexedDB.open('encounter-creator',1);

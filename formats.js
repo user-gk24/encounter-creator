@@ -172,7 +172,7 @@
   }
 
   // ---- Actions ----
-  function fname(m) { return ((m.basic.name || 'monster').trim().replace(/[^\w-]+/g, '-').toLowerCase()) + '.json'; }
+  function fname(m) { return fileSlug(m.basic.name, 'monster') + '.json'; }
   function cloudReady() { return window.ECCloud && window.ECCloud.loggedIn() && window.ECCloud.isFriend && window.ECCloud.isFriend(); }
   function openInBuilder(m) {
     return importJSONData(m).then(function (ok) { if (ok !== false) { if (window.UI) UI.show('builder'); if (typeof status === 'function') status('Stat block imported.'); } return ok; });

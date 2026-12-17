@@ -4,7 +4,7 @@
 (function () {
   var MAXD = 2400, QUALITY = 0.85;
   var cache = new Map();   // id -> {d, w, h}
-  function newId() { return 'img' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function imgId() { return 'img' + newId(); }
 
   // ---- This browser: IndexedDB (localStorage would be far too small) ----
   var dbp = null;
@@ -61,7 +61,7 @@
     if (where === 'cloud' && cloudWrite()) return window.ECCloud.images.put(id, r).then(function () { return id; });
     return local.put(id, r).then(function () { return id; });
   }
-  function put(rec, where) { return putWithId(newId(), rec, where); }
+  function put(rec, where) { return putWithId(imgId(), rec, where); }
   function get(id) {
     if (cache.has(id)) return Promise.resolve(cache.get(id));
     return local.get(id).catch(function () { return null; }).then(function (r) {

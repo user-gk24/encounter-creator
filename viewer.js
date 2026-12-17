@@ -4,8 +4,6 @@
   var $ = function (i) { return document.getElementById(i); };
   var KEY = 'ec-viewer', CKEY = 'ec-viewer-cols';
   var grid = $('vGrid'), empty = $('vEmpty'), search = $('vSearch');
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var items = [];
   try { items = JSON.parse(lsGet(KEY)) || []; } catch (e) { items = []; }
   function isItem(it) { return it.kind === 'item'; }

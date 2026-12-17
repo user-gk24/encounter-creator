@@ -1,8 +1,6 @@
 // Menu (hamburger), tabs, split screen and the collapsible monster list.
 (function () {
   var $ = function (i) { return document.getElementById(i); };
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var TABS = ['builder', 'viewer', 'prep', 'items', 'friends'], SPLIT = ['builder', 'viewer', 'prep', 'items'];
   var NAMES = { builder: 'Builder', viewer: 'Viewer', prep: 'Session Prep', items: 'Magic Items', friends: 'Friends' };
   var HINTS = {

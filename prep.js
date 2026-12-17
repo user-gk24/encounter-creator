@@ -4,11 +4,6 @@
 // Story: text parts and people (from the session's people list) in any order.
 (function () {
   var $ = function (i) { return document.getElementById(i); };
-  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  function newId() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
-  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function btn(label, title, fn, cls) { var b = el('button', cls == null ? 'ghost' : cls, label); b.type = 'button'; if (title) { b.title = title; b.setAttribute('aria-label', title); } b.onclick = fn; return b; }
   var TYPES = [['combat', 'Combat'], ['riddle', 'Riddle'], ['story', 'Story'], ['combat+riddle', 'Combat + Riddle'], ['lore', 'Lore'], ['other', 'Other']];
   var typeName = function (b) { return b.type === 'other' ? (b.customType || 'Other') : (TYPES.filter(function (t) { return t[0] === b.type; })[0] || [0, 'Other'])[1]; };
   var hasMon = function (t) { return t === 'combat' || t === 'combat+riddle'; };
@@ -88,7 +83,6 @@
   function msg(t) { $('pMsg').textContent = t || ''; }
   function dirty() { return seq !== savedSeq; }
   function cloudSynced() { return !!(window.ECCloud && window.ECCloud.preps && (!window.ECCloud.preps.synced || window.ECCloud.preps.synced())); }
-  function hhmm() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   function setStatus(t, cls) { stat = [t, cls || '']; var e = $('pWhere'); if (e) { e.textContent = t; e.className = 'pwhere ' + (cls || ''); } }
   function idleStatus() { return curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'; }
 
@@ -1026,7 +1020,7 @@
     ECCampaigns.persist(); if (pending()) persistNow();
     var data = JSON.parse(JSON.stringify(c)); delete data.updated;
     data.sessions = sessionsOf(c.id).map(function (x) { var p = JSON.parse(JSON.stringify(x.p)); delete p.updated; return p; });
-    var name = ((c.name || 'campaign').trim().replace(/[^\w-]+/g, '-').toLowerCase() || 'campaign') + '-campaign.json';
+    var name = (fileSlug(c.name, 'campaign') || 'campaign') + '-campaign.json';
     var ids = []; data.sessions.forEach(function (p) { allImageIds(p).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
     var dirP = getResultsDir();
     Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return [id, r]; }); })).then(function (list) {
@@ -1063,7 +1057,7 @@
     if (!cur) return;
     persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;
-    var name = ((cur.title || 'session-prep').trim().replace(/[^\w-]+/g, '-').toLowerCase() || 'session-prep') + '.json';
+    var name = (fileSlug(cur.title, 'session-prep') || 'session-prep') + '.json';
     var ids = allImageIds(data).filter(function (v, i, a) { return a.indexOf(v) === i; });
     // the pictures go into the file, so it works anywhere
     var dirP = getResultsDir();
