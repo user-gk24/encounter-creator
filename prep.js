@@ -20,16 +20,23 @@
   // ---- People / locations helpers ----
   var KINDS = { npc: { list: 'npcs', label: 'People', one: 'person', cls: 'pnpcs', row: 'pnpc', ph: 'Who they are, look, motivation …' },
                 loc: { list: 'locations', label: 'Locations', one: 'location', cls: 'plocs', row: 'ploc', ph: 'What it looks like, who is there …' } };
-  function findIn(kind, id) { return cur ? cur[KINDS[kind].list].filter(function (x) { return x.id === id; })[0] : null; }
+  // Whose people/locations are used: a session (own + its campaign's) or a campaign
+  var ctx = null, campId = null;
+  function campOfPrep(p) { if (!p || !p.campaignId || !window.ECCampaigns) return null; var x = ECCampaigns.find(p.campaignId); return x ? x.p : null; }
+  function curCamp() { var c = window.ECCampaigns ? ECCampaigns.current() : null; return c && c.id === campId ? c : null; }
+  function owner() { return ctx || (campId ? curCamp() : cur); }
+  function campEntries(kind, o) { o = o || owner(); var c = o && o.format !== 'EncounterCreatorCampaign' ? campOfPrep(o) : null; return c ? c[KINDS[kind].list] : []; }
+  function pool(kind, o) { o = o || owner(); if (!o) return []; return (o[KINDS[kind].list] || []).concat(campEntries(kind, o)); }
+  function findIn(kind, id) { return pool(kind).filter(function (x) { return x.id === id; })[0] || null; }
   function nameOf(kind, id, fallback) { var x = findIn(kind, id); return x ? (x.name || (kind === 'npc' ? 'Unnamed person' : 'Unnamed location')) : (fallback || (kind === 'npc' ? 'Removed person' : 'Removed location')); }
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function ql(kind, id, labelHtml) { return '<button type="button" class="ql ql-' + kind + '" data-k="' + kind + '" data-id="' + esc(id) + '" title="Show in the list">' + labelHtml + '</button>'; }
   // Text with line breaks and @mentions of people/locations as quicklinks
   function txtL(s) {
     var h = esc(s || '');
-    if (cur && h.indexOf('@') > -1) {
+    if (owner() && h.indexOf('@') > -1) {
       var names = [];
-      ['npc', 'loc'].forEach(function (k) { cur[KINDS[k].list].forEach(function (x) { if (x.name.trim()) names.push({ k: k, id: x.id, name: esc(x.name.trim()) }); }); });
+      ['npc', 'loc'].forEach(function (k) { pool(k).forEach(function (x) { if (x.name.trim()) names.push({ k: k, id: x.id, name: esc(x.name.trim()) }); }); });
       names.sort(function (a, b) { return b.name.length - a.name.length; });
       if (names.length) {
         var re = new RegExp('@(' + names.map(function (n) { return escRe(n.name); }).join('|') + ')', 'gi');
@@ -40,12 +47,12 @@
   }
 
   // ---- Data ----
-  function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
+  function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), campaignId: '', title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
   function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], items: [], riddle: { solution: '', hints: [] }, story: [] }; }
   function normalize(p) {
     p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
     p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
-    p.locations = p.locations || [];
+    p.locations = p.locations || []; p.campaignId = p.campaignId || '';
     p.npcs.concat(p.locations).forEach(function (n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; });
     p.blocks.forEach(function (b) {
       var d = newBlock(b.type); Object.keys(d).forEach(function (k) { if (b[k] == null) b[k] = d[k]; });
@@ -182,31 +189,74 @@
 
   // ---- List of session preps ----
   var listCollapsed = lsGet('ec-plist-collapsed') === '1';
+  var campOpen = {};
+  try { campOpen = JSON.parse(lsGet('ec-pcamp-closed')) || {}; } catch (e) { campOpen = {}; }   // ids of collapsed groups
+  function byDate(a, b) {
+    var da = a.p.date || '', db = b.p.date || '';
+    if (da && db && da !== db) return da < db ? -1 : 1;
+    if (!!da !== !!db) return da ? -1 : 1;
+    return (a.p.updated || 0) - (b.p.updated || 0);
+  }
+  function sessionsOf(cid) {
+    if (!cid) return [];
+    return allPreps().map(function (x) { return cur && x.p.id === cur.id ? { where: curWhere, p: cur } : x; })
+      .filter(function (x) { return x.p.campaignId === cid; }).sort(byDate);
+  }
+  function prepRow(x, num) {
+    var p = cur && x.p.id === cur.id ? cur : x.p;
+    var li = el('li'); if (cur && !campId && x.p.id === cur.id) li.className = 'active';
+    var open = btn('', 'Open', function () { openPrep(x.p, x.where); }, 'open');
+    open.appendChild(el('b', '', (num ? num + '. ' : '') + (p.title || 'Untitled session')));
+    open.appendChild(el('span', '', ' ' + [p.date, p.blocks.length + ' block' + (p.blocks.length === 1 ? '' : 's')].filter(Boolean).join(' · ')));
+    if (x.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) open.appendChild(el('i', 'srdb', 'this browser'));
+    li.appendChild(open);
+    if (x.where === 'local' && cloudOK()) li.appendChild(btn('To cloud', 'Move this session prep to the cloud', function () { moveToCloud(x.p); }, 'ghost del'));
+    li.appendChild(btn('Delete', 'Delete this session prep', function () { deletePrep(x.p, x.where); }, 'ghost del'));
+    return li;
+  }
   function drawList() {
     var f = $('pSearch').value.trim().toLowerCase(), ul = $('pList'), all = allPreps();
+    var camps = window.ECCampaigns ? ECCampaigns.list().slice().sort(function (a, b) { return (a.p.name || '').localeCompare(b.p.name || ''); }) : [];
     ul.innerHTML = '';
-    var shown = all.filter(function (x) { return !f || (x.p.title || '').toLowerCase().indexOf(f) > -1; });
-    if (!shown.length) ul.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No session preps yet – click “New session prep”.') + '</li>';
-    shown.forEach(function (x) {
-      var p = cur && x.p.id === cur.id ? cur : x.p;
-      var li = el('li'); if (cur && x.p.id === cur.id) li.className = 'active';
-      var open = btn('', 'Open', function () { openPrep(x.p, x.where); }, 'open');
-      open.appendChild(el('b', '', p.title || 'Untitled session'));
-      open.appendChild(el('span', '', ' ' + [p.date, p.blocks.length + ' block' + (p.blocks.length === 1 ? '' : 's')].filter(Boolean).join(' · ')));
-      if (x.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) open.appendChild(el('i', 'srdb', 'this browser'));
-      li.appendChild(open);
-      if (x.where === 'local' && cloudOK()) li.appendChild(btn('To cloud', 'Move this session prep to the cloud', function () { moveToCloud(x.p); }, 'ghost del'));
-      li.appendChild(btn('Delete', 'Delete this session prep', function () { deletePrep(x.p, x.where); }, 'ghost del'));
-      ul.appendChild(li);
+    var match = function (x) { return !f || (x.p.title || '').toLowerCase().indexOf(f) > -1; };
+    if (!all.length && !camps.length) ul.innerHTML = '<li class="empty">No session preps yet – click “New session prep” or “New campaign”.</li>';
+    var cids = {};
+    camps.forEach(function (cx) {
+      var c = cx.p, cc = curCamp() && curCamp().id === c.id ? curCamp() : c; cids[c.id] = 1;
+      var ss = sessionsOf(c.id), shown = ss.filter(match);
+      if (f && !shown.length && (cc.name || '').toLowerCase().indexOf(f) < 0) return;
+      var closed = !!campOpen[c.id] && !f;
+      var gh = el('li', 'pcamp' + (campId === c.id ? ' active' : ''));
+      var tg = btn((closed ? '▸ ' : '▾ '), closed ? 'Show the sessions' : 'Hide the sessions', function () { if (campOpen[c.id]) delete campOpen[c.id]; else campOpen[c.id] = 1; lsSet('ec-pcamp-closed', JSON.stringify(campOpen)); drawList(); }, 'link pctog');
+      gh.appendChild(tg);
+      var ob = btn('', 'Open the campaign', function () { openCamp(c.id); }, 'open');
+      ob.appendChild(el('b', '', cc.name || 'Untitled campaign')); ob.appendChild(el('span', '', ' Campaign · ' + ss.length + ' session' + (ss.length === 1 ? '' : 's')));
+      if (cx.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) ob.appendChild(el('i', 'srdb', 'this browser'));
+      gh.appendChild(ob);
+      gh.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }, 'ghost del'));
+      if (cx.where === 'local' && cloudOK()) gh.appendChild(btn('To cloud', 'Move this campaign to the cloud', function () { ECCampaigns.moveToCloud(c.id).then(function () { msg('Campaign moved to the cloud.'); }, function (e) { alert('Could not move: ' + e.message); }); }, 'ghost del'));
+      gh.appendChild(btn('Delete', 'Delete this campaign (its sessions are kept)', function () { deleteCamp(c, ss); }, 'ghost del'));
+      ul.appendChild(gh);
+      if (closed) return;
+      var nums = {}; ss.forEach(function (x, i) { nums[x.p.id] = i + 1; });
+      if (!shown.length) { var e0 = el('li', 'empty pcin', f ? 'No match.' : 'No sessions yet – click “+ Session”.'); ul.appendChild(e0); }
+      shown.forEach(function (x) { var r = prepRow(x, nums[x.p.id]); r.classList.add('pcin'); ul.appendChild(r); });
     });
+    var rest = all.filter(function (x) { return !x.p.campaignId || !cids[x.p.campaignId]; }).filter(match);
+    if (camps.length && rest.length) ul.appendChild(el('li', 'pcamp pnocamp', 'No campaign'));
+    rest.forEach(function (x) { var r = prepRow(x, 0); if (camps.length) r.classList.add('pcin'); ul.appendChild(r); });
+    if (f && !ul.children.length) ul.innerHTML = '<li class="empty">No match.</li>';
     $('pListWrap').hidden = listCollapsed;
-    $('pListToggle').textContent = (listCollapsed ? 'Show list' : 'Hide list') + (all.length ? ' (' + all.length + ')' : '') + (listCollapsed ? ' ▾' : ' ▴');
+    var n = all.length + camps.length;
+    $('pListToggle').textContent = (listCollapsed ? 'Show list' : 'Hide list') + (n ? ' (' + n + ')' : '') + (listCollapsed ? ' ▾' : ' ▴');
   }
   $('pListToggle').onclick = function () { listCollapsed = !listCollapsed; lsSet('ec-plist-collapsed', listCollapsed ? '1' : '0'); drawList(); };
   $('pSearch').oninput = drawList;
   function openPrep(p, where) {
     if (pending()) persistNow();
     if (!cur || cur.id !== p.id) { openB = {}; openE = {}; }
+    if (campId && window.ECCampaigns && ECCampaigns.pending()) ECCampaigns.persist();
+    campId = null;
     cur = normalize(JSON.parse(JSON.stringify(p))); curWhere = where;
     base = cur.updated || 0; seq = savedSeq = 0; setStatus(idleStatus(), '');
     lsSet('ec-prep-last', where + ':' + cur.id);
@@ -231,13 +281,23 @@
       msg('Moved to the cloud.'); drawList(); draw();
     }).catch(function (e) { alert('Could not move: ' + e.message); });
   }
-  $('pNew').onclick = function () {
+  function newSession(cid) {
     if (pending()) persistNow();
-    cur = newPrep(); curWhere = cloudOK() ? 'cloud' : 'local'; base = 0; seq = 1; savedSeq = 0;
+    if (campId && window.ECCampaigns && ECCampaigns.pending()) ECCampaigns.persist();
+    campId = null;
+    cur = newPrep(); cur.campaignId = cid || ''; curWhere = cloudOK() ? 'cloud' : 'local'; base = 0; seq = 1; savedSeq = 0;
     cur.blocks.push(newBlock('story'));
     mode = 'edit'; lsSet('ec-prep-mode', 'edit');
     persistNow(); draw(); drawList();
     var t = $('pEditor').querySelector('.ptitle'); if (t) t.focus();
+  }
+  $('pNew').onclick = function () { newSession(''); };
+  $('pNewCamp').onclick = function () {
+    var name = prompt('Name of the new campaign:'); if (!name || !name.trim()) return;
+    if (pending()) persistNow();
+    var c = ECCampaigns.create(name.trim()); campId = c.id; cur = null; seq = savedSeq = 0;
+    lsSet('ec-prep-last', 'camp:' + c.id); mode = 'edit'; lsSet('ec-prep-mode', 'edit');
+    draw(); drawList();
   };
   $('pImport').onclick = function () { $('pFiles').click(); };
   $('pFiles').onchange = function (e) {
@@ -281,9 +341,9 @@
   // structural=true -> redraw the editor; text edits only save
   function changed(structural) { schedule(); if (structural) draw(); else drawListSoon(); }
   var listTimer; function drawListSoon() { clearTimeout(listTimer); listTimer = setTimeout(drawList, 400); }
-  function bindText(input, obj, key) {
+  function bindText(input, obj, key, onCh) {
     input.value = obj[key] || '';
-    input.addEventListener('input', function () { obj[key] = input.value; changed(false); });
+    input.addEventListener('input', function () { obj[key] = input.value; (onCh || changed)(false); });
     return input;
   }
   function field(label, input) { var l = el('label', 'pf'); l.appendChild(document.createTextNode(label)); l.appendChild(input); return l; }
@@ -295,6 +355,7 @@
   function draw() {
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
+    if (campId) return drawCamp(root, sy);
     if (!cur) { root.appendChild(el('p', 'vempty', 'Open a session prep from the list or create a new one.')); return; }
     // Toolbar
     var bar = el('div', 'pbar');
@@ -319,10 +380,29 @@
     var g = el('div', 'grid');
     var t = el('input', 'ptitle'); t.placeholder = 'e.g. Session 12 – The Sunken Temple'; var tl = field('Title', bindText(t, cur, 'title')); g.appendChild(tl);
     var dt = el('input'); dt.type = 'date'; g.appendChild(field('Date (optional)', bindText(dt, cur, 'date')));
+    dt.addEventListener('change', function () { drawList(); });
+    var cs = el('select', 'pcampsel'), co = [['', '— no campaign —']].concat((window.ECCampaigns ? ECCampaigns.list() : []).map(function (x) { return [x.p.id, x.p.name || 'Untitled campaign']; }));
+    co.forEach(function (o) { cs.appendChild(new Option(o[1], o[0])); });
+    if (cur.campaignId && !co.some(function (o) { return o[0] === cur.campaignId; })) cs.appendChild(new Option('(campaign not found)', cur.campaignId));
+    cs.value = cur.campaignId || ''; cs.onchange = function () { cur.campaignId = cs.value; changed(true); drawList(); };
+    g.appendChild(field('Campaign', cs));
     var nt = el('textarea'); nt.placeholder = 'Goals, reminders, loot …'; var nl = field('Notes (optional)', bindText(nt, cur, 'notes')); nl.classList.add('wide'); g.appendChild(nl);
     head.appendChild(g); head.appendChild(el('p', 'hint', 'Tip: write @ and a name (e.g. @Captain Rhea) in any text to link a person or location.'));
     main.appendChild(head);
     side.appendChild(drawListEditor('npc')); side.appendChild(drawListEditor('loc'));
+    var cmp = campOfPrep(cur);
+    if (cmp) {
+      var cf = el('fieldset', 'pcampside'); cf.appendChild(el('legend', '', 'From the campaign'));
+      ['npc', 'loc'].forEach(function (k) {
+        var arr = cmp[KINDS[k].list]; if (!arr.length) return;
+        cf.appendChild(el('div', 'pcsh', KINDS[k].label + ' (' + arr.length + ')'));
+        var ul = el('ul', 'pclist'); arr.forEach(function (n) { var li = el('li', '', n.name || 'Unnamed ' + KINDS[k].one); li.title = n.description || ''; ul.appendChild(li); }); cf.appendChild(ul);
+      });
+      if (!cmp.npcs.length && !cmp.locations.length) cf.appendChild(el('p', 'hint', 'No people or locations in the campaign yet.'));
+      cf.appendChild(el('p', 'hint', 'Usable in every session of "' + (cmp.name || 'Untitled campaign') + '" (dropdowns and @mentions).'));
+      cf.appendChild(btn('Edit in campaign', 'Open the campaign', function () { openCamp(cmp.id); }, 'ghost addsub'));
+      side.appendChild(cf);
+    }
     root = main;
 
     // Blocks
@@ -338,28 +418,30 @@
     if (root.closest('.pane')) root.closest('.pane').scrollTop = sy;
   }
 
-  function drawListEditor(kind) {
-    var K = KINDS[kind], arr = cur[K.list];
+  function drawListEditor(kind, own, onCh) {
+    own = own || cur; onCh = onCh || changed;
+    var K = KINDS[kind], arr = own[K.list], blocks = own.blocks || [];
     var box = el('fieldset', K.cls); box.appendChild(el('legend', '', K.label + ' (' + arr.length + ')'));
     arr.forEach(function (n, i) {
       var row = el('div', K.row);
-      var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name');
+      var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name', onCh);
       nm.addEventListener('change', function () { draw(); });
-      var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description');
+      var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description', onCh);
       var top = el('div', 'top'); top.appendChild(nm);
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
-        var used = cur.blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
+        var used = blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
         if (used && !confirm((n.name || 'This ' + K.one) + ' is used in blocks. Remove anyway? (The name stays where it is used.)')) return;
-        cur.blocks.forEach(function (b) {
+        if (own.format === 'EncounterCreatorCampaign' && !confirm('Remove ' + (n.name || 'this ' + K.one) + ' from the campaign? Sessions keep showing the name, but no longer the details.')) return;
+        blocks.forEach(function (b) {
           if (kind === 'loc' && b.locationId === n.id) b.locationName = n.name;
           b.story.forEach(function (s) { if (s.npcId === n.id) s.npcName = n.name; if (s.locId === n.id) s.locName = n.name; });
         });
-        arr.splice(i, 1); changed(true);
+        arr.splice(i, 1); onCh(true);
       }, 'ghost rmsub'));
       row.appendChild(top); row.appendChild(ds); box.appendChild(row);
     });
     box.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
-      arr.push({ id: newId(), name: '', description: '' }); changed(true);
+      arr.push({ id: newId(), name: '', description: '' }); onCh(true);
       var r = $('pEditor').querySelectorAll('.' + K.row + ' input'); if (r.length) r[r.length - 1].focus();
     }, 'ghost addsub'));
     return box;
@@ -370,6 +452,8 @@
     var K = KINDS[kind], sel = el('select');
     if (firstLabel != null) { var o0 = el('option', '', firstLabel); o0.value = ''; sel.appendChild(o0); }
     cur[K.list].forEach(function (n) { var o = el('option', '', n.name || 'Unnamed ' + K.one); o.value = n.id; sel.appendChild(o); });
+    var ce = campEntries(kind, cur);
+    if (ce.length) { var og = el('optgroup'); og.label = 'From the campaign'; ce.forEach(function (n) { var o = el('option', '', n.name || 'Unnamed ' + K.one); o.value = n.id; og.appendChild(o); }); sel.appendChild(og); }
     if (value && !findIn(kind, value)) { var ox = el('option', '', (fallbackName || 'Removed ' + K.one) + ' (not in list)'); ox.value = value; sel.insertBefore(ox, firstLabel != null ? sel.children[1] || null : sel.firstChild); }
     var on = el('option', '', 'New ' + K.one + '…'); on.value = '__new'; sel.appendChild(on);
     sel.value = value || '';
@@ -653,8 +737,13 @@
     var nm = b.locationId || b.locationName ? ql('loc', b.locationId || '', esc(nameOf('loc', b.locationId, b.locationName))) : '';
     return '<p class="rloc"><b class="k">Location</b> ' + nm + (b.locationNote ? (nm ? ' – ' : '') + txtL(b.locationNote) : '') + '</p>';
   }
-  function readHtml(p) {
-    var h = '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date ? '<div class="sub">' + esc(p.date) + '</div>' : '');
+  function readHtml(p, inCamp) {
+    var prev = ctx; ctx = p;
+    try { return readHtml0(p, inCamp); } finally { ctx = prev; }
+  }
+  function readHtml0(p, inCamp) {
+    var cmp = inCamp ? null : campOfPrep(p);
+    var h = inCamp ? '' : '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date || cmp ? '<div class="sub">' + esc([cmp ? (cmp.name || 'Untitled campaign') : '', p.date].filter(Boolean).join(' · ')) + '</div>' : '');
     if (p.notes) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';
     p.blocks.forEach(function (b, i) {
       h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
@@ -686,19 +775,21 @@
     return h;
   }
   function sideHtml(p) {
-    var h = '';
+    var h = '', prev = ctx; ctx = p;
     ['npc', 'loc'].forEach(function (k) {
-      var K = KINDS[k], arr = p[K.list];
+      var K = KINDS[k], arr = pool(k, p), cset = {};
+      campEntries(k, p).forEach(function (n) { cset[n.id] = 1; });
       h += '<details class="rside" open><summary>' + K.label + ' (' + arr.length + ')</summary>';
-      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '><summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b></summary>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>'; }).join('') + '</ul>'
+      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '><summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>' + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>'; }).join('') + '</ul>'
         : '<p class="rempty">No ' + K.label.toLowerCase() + ' yet.</p>';
       h += '</details>';
     });
+    ctx = prev;
     return h;
   }
   function setAll(on) {
     var rv = $('pRead'); if (!rv) return;
-    [].forEach.call(rv.querySelectorAll('details.rblock, .pside li > details, details.rside'), function (d) { d.open = on || d.classList.contains('rside'); });
+    [].forEach.call(rv.querySelectorAll('details.rblock, details.rsess, .pside li > details, details.rside'), function (d) { d.open = on || d.classList.contains('rside'); if (d.classList.contains('rsess')) openS[d.dataset.sid] = d.open; });
     hydrate(rv);
   }
   // Drag the bar between main column and side list to change their widths
@@ -724,26 +815,32 @@
     });
   }
   function clearMarks(rv) { [].forEach.call(rv.querySelectorAll('.hl,.hl-src'), function (x) { x.classList.remove('hl', 'hl-src'); }); }
+  function prepAt(node) { var s = node.closest('[data-sid]'); if (!s) return cur; return sessionsOf(campId).filter(function (x) { return x.p.id === s.dataset.sid; }).map(function (x) { return x.p; })[0] || cur; }
   function drawRead() {
-    var rv = $('pRead'); if (!rv || !cur) return;
-    rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(cur) + '</aside></div>';
+    var rv = $('pRead'); if (!rv) return;
+    if (campId) { var c = curCamp(); if (!c) return; rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + campReadHtml(c) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(c) + '</aside></div>'; }
+    else { if (!cur) return; rv.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(cur) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(cur) + '</aside></div>'; }
     wireSplit(rv.querySelector('.pgrid'));
     // remember what is expanded (toggle does not bubble -> capture)
     hydrate(rv);
     rv.addEventListener('toggle', function (e) {
       var d = e.target;
       if (d.matches && d.matches('details.rblock')) { openB[d.dataset.bid] = d.open; if (d.open) hydrate(d); }
+      else if (d.matches && d.matches('details.rsess')) { openS[d.dataset.sid] = d.open; if (d.open) hydrate(d); }
       else if (d.matches && d.matches('.pside li > details')) openE[d.parentNode.dataset.id] = d.open;
     }, true);
     rv.onclick = function (e) {
+      var os = e.target.closest('.ropen');
+      if (os) { var sx = sessionsOf(campId).filter(function (x) { return x.p.id === os.dataset.sid; })[0]; if (sx) openPrep(sx.p, sx.where); return; }
       var ib = e.target.closest('.rimgbtn');
       if (ib) { ECImages.open(ib.dataset.img, ib.dataset.cap); return; }
       var mon = e.target.closest('.rmon');
       if (mon) {
         var li = mon.parentNode, ex = li.querySelector('.sb');
         if (ex) { ex.remove(); return; }
-        if (mon.classList.contains('rit')) { li.appendChild(itemCard(cur.blocks[Number(mon.dataset.b)].items[Number(mon.dataset.i)])); return; }
-        var m = cur.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)], d = el('div', 'sb');
+        var pp = prepAt(mon);
+        if (mon.classList.contains('rit')) { li.appendChild(itemCard(pp.blocks[Number(mon.dataset.b)].items[Number(mon.dataset.i)])); return; }
+        var m = pp.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)], d = el('div', 'sb');
         d.innerHTML = statblockParts(m.data).html; li.appendChild(d); return;
       }
       // Quicklink in the text -> mark the entry in the side list
@@ -763,10 +860,179 @@
         if (!willOpen) return;                    // closing = clear the highlight
         s.classList.add('hl', 'hl-src');
         var hits = rv.querySelectorAll('.pmain .ql[data-k="' + s.dataset.k + '"][data-id="' + s.dataset.id + '"]');
-        [].forEach.call(hits, function (x) { x.classList.add('hl'); var bl = x.closest('details.rblock'); if (bl && !bl.open) bl.open = true; });
+        [].forEach.call(hits, function (x) { x.classList.add('hl'); var bl = x.closest('details.rblock'); if (bl && !bl.open) bl.open = true; var ss = x.closest('details.rsess'); if (ss && !ss.open) ss.open = true; });
         if (hits.length) setTimeout(function () { hits[0].scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30);
       }
     };
+  }
+
+  // ---- Campaign page ----
+  var openS = {};
+  function campChanged(structural) { ECCampaigns.changed(); if (structural) draw(); else drawListSoon(); }
+  function openCamp(id) {
+    if (pending()) persistNow();
+    var c = ECCampaigns.edit(id); if (!c) return;
+    campId = id; cur = null; seq = savedSeq = 0; openE = {};
+    lsSet('ec-prep-last', 'camp:' + id);
+    if (window.UI && !UI.visible('prep')) UI.show('prep');
+    draw(); drawList(); msg('');
+  }
+  function deleteCamp(c, ss) {
+    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"?' + (ss.length ? '\n\nIts ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + ' are kept and moved to "No campaign". People and locations of the campaign are copied into them.' : '') + '\n\nThis cannot be undone.')) return;
+    var full = curCamp() && curCamp().id === c.id ? curCamp() : c;
+    ss.forEach(function (x) {
+      var p = x.p === cur ? cur : JSON.parse(JSON.stringify(x.p));
+      p.campaignId = '';
+      // keep what the sessions use from the campaign
+      ['npcs', 'locations'].forEach(function (L) { full[L].forEach(function (n) { if (!p[L].some(function (m) { return m.id === n.id; })) p[L].push(JSON.parse(JSON.stringify(n))); }); });
+      if (p === cur) { schedule(); return; }
+      p.updated = Date.now();
+      if (x.where === 'cloud') window.ECCloud.preps.save(p).catch(function (e) { alert('Could not update a session: ' + e.message); });
+      else { var i = local.findIndex(function (q) { return q.id === p.id; }); if (i > -1) local[i] = p; }
+    });
+    saveLocalAll();
+    ECCampaigns.remove(c.id).catch(function (e) { alert(e.message); });
+    if (campId === c.id) { campId = null; draw(); }
+    drawList();
+  }
+  function lootOf(c) {
+    var out = [];
+    sessionsOf(c.id).forEach(function (x, i) {
+      var its = []; x.p.blocks.forEach(function (b) { (b.items || []).forEach(function (it) { its.push(itemNow(it)); }); });
+      if (its.length) out.push({ n: i + 1, p: x.p, items: its });
+    });
+    return out;
+  }
+  function campReadHtml(c) {
+    var ss = sessionsOf(c.id), h = '<h2>' + esc(c.name || 'Untitled campaign') + '</h2><div class="sub">Campaign · ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + '</div>';
+    var prev = ctx; ctx = c;
+    if (c.description) h += '<p>' + txtL(c.description) + '</p>';
+    if (c.notes) h += '<p class="pnotes">' + txtL(c.notes) + '</p>';
+    if (c.showParty && c.party.length) {
+      h += '<h3 class="rch">Party</h3><table class="rparty"><thead><tr><th>Character</th><th>Player</th><th>Class &amp; level</th><th>Notes</th></tr></thead><tbody>'
+        + c.party.map(function (m) { return '<tr><td><b>' + esc(m.name || '—') + '</b></td><td>' + esc(m.player) + '</td><td>' + esc(m.cls) + '</td><td>' + txtL(m.notes) + '</td></tr>'; }).join('') + '</tbody></table>';
+    }
+    if (c.showLoot) {
+      var lo = lootOf(c);
+      h += '<h3 class="rch">Loot</h3>' + (lo.length ? '<ul class="rloot2">' + lo.map(function (l) { return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> ' + l.items.map(function (d) { return esc(d.name || 'Unnamed item'); }).join(', ') + '</li>'; }).join('') + '</ul>' : '<p class="rempty">No magic items in the sessions yet.</p>');
+    }
+    ctx = prev;
+    h += '<h3 class="rch">Sessions</h3>';
+    if (!ss.length) h += '<p class="rempty">No sessions yet.</p>';
+    ss.forEach(function (x, i) {
+      var p = x.p;
+      h += '<details class="rsess" data-sid="' + esc(p.id) + '"' + (openS[p.id] ? ' open' : '') + '><summary><h3><span class="rtype">Session ' + (i + 1) + '</span> ' + esc(p.title || 'Untitled session') + (p.date ? ' <small>' + esc(p.date) + '</small>' : '') + '</h3></summary><div class="rsbody">'
+        + '<p class="rsopen"><button type="button" class="link ropen" data-sid="' + esc(p.id) + '">Open this session</button></p>'
+        + readHtml(p, true) + '</div></details>';
+    });
+    return h;
+  }
+  function drawCamp(root, sy) {
+    var c = curCamp();
+    if (!c) { campId = null; root.appendChild(el('p', 'vempty', 'Open a session prep from the list or create a new one.')); return; }
+    var bar = el('div', 'pbar');
+    var seg = el('div', 'pseg');
+    ['edit', 'read'].forEach(function (m) { seg.appendChild(btn(m === 'edit' ? 'Edit' : 'Read', m === 'edit' ? 'Edit mode' : 'Read mode for the table', function () { mode = m; lsSet('ec-prep-mode', m); draw(); }, mode === m ? '' : 'ghost')); });
+    bar.appendChild(seg);
+    if (mode === 'read') {
+      bar.appendChild(btn('Expand all', 'Open all sessions and blocks', function () { setAll(true); }));
+      bar.appendChild(btn('Collapse all', 'Close all sessions and blocks', function () { setAll(false); }));
+    }
+    bar.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }));
+    bar.appendChild(btn('Export campaign', 'Download the campaign with all its sessions as one JSON file', function () { exportCamp(c); }));
+    bar.appendChild(btn('Print', 'Print the read view', printPrep));
+    var cs = ECCampaigns.status(), wh = el('span', 'pwhere ' + cs[1], cs[0]); wh.id = 'cWhere'; bar.appendChild(wh);
+    root.appendChild(bar);
+    if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); if (root.closest('.pane')) root.closest('.pane').scrollTop = sy; return; }
+
+    var gridE = el('div', 'pgrid'), main = el('div', 'pmain'), side = el('aside', 'pside');
+    gridE.appendChild(main); gridE.appendChild(el('div', 'psplit')); gridE.appendChild(side); root.appendChild(gridE); wireSplit(gridE);
+    var head = el('fieldset', 'phead'); head.appendChild(el('legend', '', 'Campaign'));
+    var g = el('div', 'grid');
+    var t = el('input', 'pctitle'); t.placeholder = 'e.g. Sands of Ahm'; g.appendChild(field('Name', bindText(t, c, 'name', campChanged)));
+    var de = el('textarea'); de.placeholder = 'What the campaign is about …'; var dl = field('Description', bindText(de, c, 'description', campChanged)); dl.classList.add('wide'); g.appendChild(dl);
+    var nt = el('textarea'); nt.placeholder = 'Open plot threads, goals, house rules …'; var nl = field('Notes (optional)', bindText(nt, c, 'notes', campChanged)); nl.classList.add('wide'); g.appendChild(nl);
+    head.appendChild(g);
+    head.appendChild(el('p', 'hint', 'People and locations on the right can be used in every session of this campaign (dropdowns and @mentions).'));
+    main.appendChild(head);
+    // Sessions
+    var ss = sessionsOf(c.id), fs = el('fieldset', 'pcsess'); fs.appendChild(el('legend', '', 'Sessions (' + ss.length + ')'));
+    var ul = el('ul', 'pmons');
+    ss.forEach(function (x, i) {
+      var p = x.p, xp = 0; p.blocks.forEach(function (b) { if (hasMon(b.type)) b.monsters.forEach(function (m) { xp += xpOf(m.data) * m.count; }); });
+      var li = el('li'), ob = btn('', 'Open this session', function () { openPrep(x.p, x.where); }, 'open');
+      ob.appendChild(el('b', '', (i + 1) + '. ' + (p.title || 'Untitled session')));
+      ob.appendChild(el('span', '', ' ' + [p.date || 'no date', p.blocks.length + ' block' + (p.blocks.length === 1 ? '' : 's'), xp ? xp.toLocaleString('en-US') + ' XP' : ''].filter(Boolean).join(' · ')));
+      li.appendChild(ob); ul.appendChild(li);
+    });
+    if (!ss.length) ul.appendChild(el('li', 'empty', 'No sessions yet.'));
+    fs.appendChild(ul);
+    fs.appendChild(el('p', 'hint', 'Sorted by date. Move an existing session here with the “Campaign” field in the session.'));
+    fs.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }, 'ghost addsub'));
+    main.appendChild(fs);
+    // Party (optional)
+    var fp = el('fieldset', 'pparty'); fp.appendChild(el('legend', '', 'Party'));
+    var pc = el('label', 'chk'), pcb = el('input'); pcb.type = 'checkbox'; pcb.checked = c.showParty; pcb.onchange = function () { c.showParty = pcb.checked; if (c.showParty && !c.party.length) c.party.push({ id: newId(), name: '', player: '', cls: '', notes: '' }); campChanged(true); };
+    pc.appendChild(pcb); pc.appendChild(document.createTextNode(' Keep a party list (player characters)')); fp.appendChild(pc);
+    if (c.showParty) {
+      c.party.forEach(function (m, i) {
+        var row = el('div', 'pprow');
+        [['name', 'Character'], ['player', 'Player'], ['cls', 'Class & level, e.g. Wizard 5']].forEach(function (k) { var inp = el('input'); inp.placeholder = k[1]; inp.setAttribute('aria-label', k[1]); row.appendChild(bindText(inp, m, k[0], campChanged)); });
+        row.appendChild(btn('✕', 'Remove character', function () { if ((!m.name && !m.notes) || confirm('Remove ' + (m.name || 'this character') + '?')) { c.party.splice(i, 1); campChanged(true); } }, 'ghost rmsub'));
+        var nn = el('textarea'); nn.rows = 1; nn.placeholder = 'Notes (optional): goals, secrets, items …'; nn.setAttribute('aria-label', 'Notes'); row.appendChild(bindText(nn, m, 'notes', campChanged));
+        fp.appendChild(row);
+      });
+      fp.appendChild(btn('+ Character', 'Add a character', function () { c.party.push({ id: newId(), name: '', player: '', cls: '', notes: '' }); campChanged(true); var r = $('pEditor').querySelectorAll('.pprow input'); if (r.length) r[r.length - 3].focus(); }, 'ghost addsub'));
+    }
+    main.appendChild(fp);
+    // Loot overview (optional)
+    var fl = el('fieldset', 'ploots'); fl.appendChild(el('legend', '', 'Loot overview'));
+    var lc = el('label', 'chk'), lcb = el('input'); lcb.type = 'checkbox'; lcb.checked = c.showLoot; lcb.onchange = function () { c.showLoot = lcb.checked; campChanged(true); };
+    lc.appendChild(lcb); lc.appendChild(document.createTextNode(' Show which magic items appear in which session')); fl.appendChild(lc);
+    if (c.showLoot) {
+      var lo = lootOf(c), lu = el('ul', 'pmons');
+      lo.forEach(function (l) { var li = el('li'); li.appendChild(el('b', '', l.n + '. ' + (l.p.title || 'Untitled session') + ': ')); li.appendChild(el('span', '', l.items.map(function (d) { return d.name || 'Unnamed item'; }).join(', '))); lu.appendChild(li); });
+      if (!lo.length) lu.appendChild(el('li', 'empty', 'No magic items in the sessions yet – add them as loot in a block.'));
+      fl.appendChild(lu);
+    }
+    main.appendChild(fl);
+    side.appendChild(drawListEditor('npc', c, campChanged)); side.appendChild(drawListEditor('loc', c, campChanged));
+    if (root.closest('.pane')) root.closest('.pane').scrollTop = sy;
+  }
+  function exportCamp(c) {
+    ECCampaigns.persist(); if (pending()) persistNow();
+    var data = JSON.parse(JSON.stringify(c)); delete data.updated;
+    data.sessions = sessionsOf(c.id).map(function (x) { var p = JSON.parse(JSON.stringify(x.p)); delete p.updated; return p; });
+    var name = ((c.name || 'campaign').trim().replace(/[^\w-]+/g, '-').toLowerCase() || 'campaign') + '-campaign.json';
+    var ids = []; data.sessions.forEach(function (p) { allImageIds(p).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
+    var dirP = getResultsDir();
+    Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return [id, r]; }); })).then(function (list) {
+      if (list.length) { data.imageData = {}; list.forEach(function (x) { if (x[1]) data.imageData[x[0]] = { d: x[1].d, w: x[1].w, h: x[1].h }; }); }
+      return dirP.then(function (dir) { return saveBlob(dir, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
+  }
+  function importCampaigns(list) {
+    return list.reduce(function (pr, c) {
+      return pr.then(function (n) {
+        c = JSON.parse(JSON.stringify(c));
+        var sess = c.sessions || [], pics = c.imageData || {}; delete c.sessions; delete c.imageData;
+        return ECCampaigns.importOne(c).then(function (r) {
+          var ps = sess.map(function (p) { p.campaignId = r.p.id; return p; });
+          if (ps.length) ps[0].imageData = pics;
+          return (ps.length ? importPreps(ps, true) : Promise.resolve(0)).then(function () { openCamp(r.p.id); return n + 1; });
+        });
+      });
+    }, Promise.resolve(0)).then(function (n) { if (window.UI && !UI.visible('prep')) UI.show('prep'); msg('Imported ' + n + ' campaign' + (n === 1 ? '' : 's') + '.'); return n; });
+  }
+  if (window.ECCampaigns) {
+    ECCampaigns.onStatus(function (st) { var e = $('cWhere'); if (e) { e.textContent = st[0]; e.className = 'pwhere ' + st[1]; } });
+    ECCampaigns.onChange(function () {
+      if (!cur && !campId) restoreLast();
+      var ae = document.activeElement, typing = ae && $('pEditor').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName);
+      if (!typing && (campId || (cur && cur.campaignId))) { if (mode === 'read') drawRead(); else draw(); }
+      drawListSoon();
+    });
+    window.addEventListener('ec-campaign-replaced', function () { if (campId) draw(); });
   }
 
   // ---- Export / print ----
@@ -794,12 +1060,13 @@
   }
 
   // ---- Import (called from formats.js) ----
-  function importPreps(list) {
+  function importPreps(list, keepCamp) {
     var target = cloudOK() ? 'cloud' : 'local';
     var done = list.map(function (p) {
       p = JSON.parse(JSON.stringify(p));
       var pics = p.imageData || {}; delete p.imageData;
       p = normalize(p);
+      if (!keepCamp && p.campaignId && !(window.ECCampaigns && ECCampaigns.find(p.campaignId))) p.campaignId = '';
       var saves = Object.keys(pics).map(function (id) { return ECImages.putWithId(id, pics[id], target).catch(function () {}); });
       if (allPreps().some(function (x) { return x.p.id === p.id; })) p.id = newId();
       p.updated = Date.now();
@@ -810,7 +1077,7 @@
     });
     return Promise.all(done).then(function (ps) {
       saveLocalAll(); drawList();
-      if (ps.length) openPrep(ps[0], target);
+      if (ps.length && !keepCamp) openPrep(ps[0], target);
       if (window.UI && !UI.visible('prep')) UI.show('prep');
       msg('Imported ' + ps.length + ' session prep' + (ps.length === 1 ? '' : 's') + '.');
       return ps.length;
@@ -820,6 +1087,7 @@
   // ---- Cloud hookup ----
   function restoreLast() {
     var last = (lsGet('ec-prep-last') || '').split(':'), where = last[0], id = last[1];
+    if (where === 'camp') { if (window.ECCampaigns && ECCampaigns.find(id)) openCamp(id); return; }
     var hit = allPreps().filter(function (x) { return x.where === where && x.p.id === id; })[0];
     if (hit) openPrep(hit.p, hit.where);
   }
@@ -840,7 +1108,8 @@
         } else if (dirty() && !saving && !saveTimer) persistNow();   // was waiting for the cloud
       }
       if (synced) restoreDrafts();
-      if (!cur) restoreLast();
+      if (!cur && !campId) restoreLast();
+      if (campId) { var ae = document.activeElement; if (!(ae && $('pEditor').contains(ae) && /INPUT|TEXTAREA|SELECT/.test(ae.tagName))) { if (mode === 'read') drawRead(); else draw(); } }
       drawList();
     });
     drawList();
@@ -917,7 +1186,7 @@
     });
   }
 
-  window.Prep = { importPreps: importPreps, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
-  if (!cur) restoreLast();
+  window.Prep = { importPreps: importPreps, importCampaigns: importCampaigns, openCampaign: openCamp, campaign: function () { return curCamp(); }, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
+  if (!cur && !campId) restoreLast();
   draw(); drawList();
 })();

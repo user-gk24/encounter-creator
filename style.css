@@ -554,3 +554,36 @@ main.mimain{max-width:none;margin:0;padding:0}
   body.print-items main.mimain{display:block}
   body.print-items .sb.mi{box-shadow:none;max-width:520px}
 }
+
+/* ---- Campaigns ---- */
+#pList li.pcamp{background:var(--bg);border-color:var(--accent);font-weight:400}
+#pList li.pcamp .open b{color:var(--accent)}
+#pList li.pcamp.active{box-shadow:0 0 0 2px var(--accent) inset}
+#pList li.pnocamp{color:var(--mute);font-size:.85rem;padding:6px 10px;border-style:dashed}
+#pList li.pcin{margin-left:22px}
+.pctog{padding:0 6px!important;text-decoration:none!important;font-size:1rem}
+.pcampside .pcsh{font-size:.8rem;color:var(--mute);margin:6px 0 2px}
+.pclist{margin:0 0 6px;padding-left:18px}
+.pclist li{margin:1px 0}
+.pprow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:6px;margin:8px 0;padding-bottom:8px;border-bottom:1px dashed var(--line)}
+.pprow textarea{grid-column:1/-1;min-height:36px}
+@container (max-width: 520px){.pprow{grid-template-columns:minmax(0,1fr) auto}.pprow input:not(:first-child){grid-column:1/-1}}
+.pread .rch{margin-top:18px}
+.pread table.rparty{width:100%;border-collapse:collapse;margin:4px 0 8px;text-align:left}
+.pread table.rparty th{color:var(--sb-red);border-bottom:1px solid var(--sb-red);padding:3px 6px;font-size:.85rem}
+.pread table.rparty td{padding:3px 6px;vertical-align:top}
+.pread table.rparty tbody tr:nth-child(odd){background:rgba(122,32,13,.08)}
+.pread .rloot2{margin:4px 0;padding-left:20px}
+.pread details.rsess{border-top:2px solid var(--sb-red);margin-top:12px}
+.pread details.rsess > summary{list-style:none;cursor:pointer}
+.pread details.rsess > summary::-webkit-details-marker{display:none}
+.pread details.rsess > summary h3{border:0;margin:10px 0 4px;display:flex;align-items:baseline;gap:6px}
+.pread details.rsess > summary h3::before{content:"▸";font-size:.8em;color:var(--sb-red);width:1em;flex:none;transition:transform .15s}
+.pread details.rsess[open] > summary h3::before{transform:rotate(90deg)}
+.pread details.rsess small{font:italic .8rem "Libre Baskerville",Georgia,serif;color:var(--sb-ink);margin-left:6px}
+.pread .rsbody{padding-left:14px}
+.pread .rsopen{margin:0 0 4px;font-size:.85rem}
+.pread .ropen{color:var(--sb-red)}
+.ctag{font-size:.7rem;color:var(--mute);font-weight:400}
+@media print{.pread .rsopen{display:none}}
+.pread button.ropen{background:none;border:0;padding:0;min-height:0;color:var(--sb-red);text-decoration:underline;font:inherit;font-size:.85rem;cursor:pointer;box-shadow:none}

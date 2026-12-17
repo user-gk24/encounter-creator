@@ -146,7 +146,9 @@ async function openMonster(m) {
 // ---- Bridge for the viewer and the menu (classic scripts) ----
 const cloudListeners = [], prepListeners = [];
 let prepList = [], prepSynced = false;
-const itemListeners = [];
+const itemListeners = [], campListeners = [];
+let campList = [], campSynced = false;
+function notifyCamps() { campListeners.forEach(f => { try { f(campList); } catch (e) {} }); }
 let itemList = [], itemSynced = false;
 function notifyItems() { itemListeners.forEach(f => { try { f(itemList); } catch (e) {} }); }
 function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
@@ -193,6 +195,16 @@ window.ECCloud = {
       await setDoc(doc(db, 'users', user.uid, 'preps', p.id), { title: p.title || '', date: p.date || '', updated: p.updated || Date.now(), data });
     },
     remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'preps', id)); }
+  },
+  // Campaigns: users/{uid}/campaigns/{campaignId}
+  campaigns: {
+    onChange: fn => { campListeners.push(fn); fn(campList); },
+    synced: () => campSynced,
+    save: async c => {
+      if (!user || !friend) throw new Error('Only friends can store campaigns in the cloud.');
+      await setDoc(doc(db, 'users', user.uid, 'campaigns', c.id), { name: c.name || '', updated: c.updated || Date.now(), data: JSON.parse(JSON.stringify(c)) });
+    },
+    remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'campaigns', id)); }
   },
   // Magic items: users/{uid}/items/{itemId}
   items: {
@@ -404,6 +416,7 @@ onAuthStateChanged(auth, u => {
   monsters = []; notifyCloud();
   prepList = []; prepSynced = false; notifyPreps();
   itemList = []; itemSynced = false; notifyItems();
+  campList = []; campSynced = false; notifyCamps();
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
@@ -413,7 +426,11 @@ onAuthStateChanged(auth, u => {
   else {
     // Live: as soon as the owner approves, saving unlocks
     let checked = false;
-    extraUnsubs.push(onSnapshot(doc(db, 'allowed', u.uid), snap => {
+    extraUnsubs.push(onSnapshot(doc(db, 'allowed', u.uid), { includeMetadataChanges: true }, snap => {
+      // The first answer can come from this browser's cache before the server has answered:
+      // "not approved" only counts when it comes from the server.
+      if (!snap.exists() && snap.metadata.fromCache) return;
+      if (snap.exists() === friend && checked) return;
       setFriend(snap.exists());
       if (snap.exists()) { if (checked) msg('You have been approved – you can now save monsters.'); }
       else if (!checked) requestAccess(u).catch(e => msg('Could not send request: ' + e.message));
@@ -431,6 +448,11 @@ onAuthStateChanged(auth, u => {
     itemList = snap.docs.map(d => d.data().data).filter(Boolean);
     notifyItems();
   }, e => console.warn('Magic items:', e.message)));
+  extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'campaigns'), { includeMetadataChanges: true }, snap => {
+    campSynced = !snap.metadata.fromCache;
+    campList = snap.docs.map(d => d.data().data).filter(Boolean);
+    notifyCamps();
+  }, e => console.warn('Campaigns:', e.message)));
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderList(); notifyCloud();
