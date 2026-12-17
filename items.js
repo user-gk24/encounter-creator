@@ -121,71 +121,31 @@
     return out.join('\n').replace(/\*\*\*|\*\*|\*/g, '').trim();
   }
 
-  // ---- Storage ----
-  var local = [];
-  try { local = (JSON.parse(lsGet('ec-items')) || []).map(normalize); } catch (e) { local = []; }
-  function saveLocalAll() { lsSet('ec-items', JSON.stringify(local)); }
-  var cloudItems = [];
-  function C() { return window.ECCloud && window.ECCloud.items; }
-  function cloudOK() { return !!(window.ECCloud && window.ECCloud.loggedIn() && window.ECCloud.isFriend && window.ECCloud.isFriend() && C()); }
-  function cloudSynced() { return !!(C() && (!C().synced || C().synced())); }
-  function allItems() {
-    return cloudItems.map(function (p) { return { where: 'cloud', p: p }; }).concat(local.map(function (p) { return { where: 'local', p: p }; }));
-  }
-  function notify() { window.dispatchEvent(new CustomEvent('ec-items', { detail: allItems() })); }
-
-  var cur = null, curWhere = null, saveTimer = null, retryT = null;
-  var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
-  function dirty() { return seq !== savedSeq; }
+  // ---- Storage (cloud for friends, this browser otherwise) + the item being edited ----
+  var cur = null, curWhere = null;
   function msg(t) { $('iMsg').textContent = t || ''; }
-  function setStatus(t, cls) { stat = [t, cls || '']; var e = $('iWhere'); if (e) { e.textContent = t; e.className = 'pwhere ' + (cls || ''); } }
-  function idleStatus() { return curWhere === 'cloud' ? 'Saved in the cloud' : 'Saved in this browser'; }
-  function drafts() { try { return JSON.parse(lsGet('ec-item-drafts')) || {}; } catch (e) { return {}; } }
-  function setDraft(p, where, b) { var d = drafts(); d[p.id] = { where: where, base: b, item: p, at: Date.now() }; lsSet('ec-item-drafts', JSON.stringify(d)); }
-  function clearDraft(id, upd) { var d = drafts(); if (d[id] && (upd == null || (d[id].item.updated || 0) <= upd)) { delete d[id]; lsSet('ec-item-drafts', JSON.stringify(d)); } }
-
-  function persistNow() {
-    clearTimeout(saveTimer); saveTimer = null; clearTimeout(retryT); retryT = null;
-    if (!cur || !dirty()) return Promise.resolve();
-    cur.updated = Math.max(Date.now(), base + 1);
-    var snap = JSON.parse(JSON.stringify(cur)), where = curWhere, mySeq = seq;
-    setDraft(snap, where, base);
-    if (where !== 'cloud') {
-      var i = local.findIndex(function (p) { return p.id === snap.id; });
-      if (i < 0) local.unshift(snap); else local[i] = snap;
-      saveLocalAll(); base = snap.updated; savedSeq = mySeq; clearDraft(snap.id, snap.updated);
-      lsSet('ec-item-last', 'local:' + snap.id); setStatus('Saved in this browser', 'ok'); notify();
-      return Promise.resolve();
-    }
-    lsSet('ec-item-last', 'cloud:' + snap.id);
-    if (!cloudOK() || !cloudSynced()) { setStatus('Not in the cloud yet – waiting for login/connection (kept safe in this browser)', 'warn'); return Promise.resolve(); }
-    if (saving) { saveTimer = setTimeout(persistNow, 700); return Promise.resolve(); }
-    var fresh = cloudItems.filter(function (p) { return p.id === snap.id; })[0];
-    if (fresh && (fresh.updated || 0) > base) return conflictCopy(fresh);
-    saving = true; base = snap.updated; setStatus('Saving …', '');
-    return C().save(snap).then(function () {
-      saving = false; if (seq === mySeq) savedSeq = mySeq;
-      clearDraft(snap.id, snap.updated);
-      if (dirty()) saveTimer = setTimeout(persistNow, 700); else setStatus('Saved in the cloud · ' + hhmm(), 'ok');
-    }).catch(function (e) {
-      saving = false; setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
-      retryT = setTimeout(persistNow, 15000);
-    });
-  }
-  function conflictCopy(fresh) {
-    var mine = JSON.parse(JSON.stringify(cur)), oldId = mine.id;
-    mine.id = newId(); mine.name = (mine.name || 'Unnamed item') + ' (my changes ' + hhmm() + ')'; mine.updated = Date.now();
-    clearDraft(oldId); cur = mine; base = 0; setDraft(mine, 'cloud', 0); saving = true;
-    return C().save(mine).then(function () {
-      saving = false; base = mine.updated; savedSeq = seq; clearDraft(mine.id, mine.updated);
-      lsSet('ec-item-last', 'cloud:' + mine.id); draw(); drawList(); setStatus('Saved in the cloud · ' + hhmm(), 'ok');
+  var S = ECStore.create({
+    key: 'ec-items', draftKey: 'ec-item-drafts', field: 'item', titleKey: 'name', untitled: 'Unnamed item', lastKey: 'ec-item-last',
+    cloud: function () { return window.ECCloud && window.ECCloud.items; },
+    normalize: normalize,
+    getCur: function () { return cur; }, setCur: function (p) { cur = p; },
+    getWhere: function () { return curWhere; }, setWhere: function (w) { curWhere = w; },
+    onStatus: function (stat) { var e = $('iWhere'); if (e) { e.textContent = stat[0]; e.className = 'pwhere ' + (stat[1] || ''); } },
+    onSaved: function (where) { if (where === 'local') notify(); },
+    onConflict: function (fresh, mine) {
+      draw(); drawList();
       alert('"' + (fresh.name || 'Unnamed item') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
-    }).catch(function (e) { saving = false; setStatus('Saving failed (' + e.message + ') – trying again …', 'bad'); retryT = setTimeout(persistNow, 15000); });
-  }
-  function schedule() { seq++; clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 900); }
-  function pending() { return !!cur && dirty(); }
-  window.addEventListener('pagehide', function () { if (pending()) persistNow(); });
-  window.addEventListener('beforeunload', function (e) { if (!pending()) return; persistNow(); e.preventDefault(); e.returnValue = ''; });
+    },
+    onReplaced: function () { draw(); },
+    onRestored: function (names) { msg('Restored unsaved changes: ' + names.join(', ') + '.'); drawList(); },
+    onChange: function () { if (!cur) restoreLast(); drawList(); notify(); }
+  });
+  function cloudOK() { return S.cloudOK(); }
+  function allItems() { return S.all(); }
+  function notify() { window.dispatchEvent(new CustomEvent('ec-items', { detail: allItems() })); }
+  function persistNow() { return S.persist(); }
+  function schedule() { S.changed(); }
+  function pending() { return S.pending(); }
 
   // ---- List ----
   var listCollapsed = lsGet('ec-ilist-collapsed') === '1';
@@ -222,30 +182,27 @@
   function openItem(p, where) {
     if (pending()) persistNow();
     cur = normalize(JSON.parse(JSON.stringify(p))); curWhere = where;
-    base = cur.updated || 0; seq = savedSeq = 0; setStatus(idleStatus(), '');
+    S.opened();
     lsSet('ec-item-last', where + ':' + cur.id);
     draw(); drawList(); msg('');
   }
   function deleteItem(p, where) {
     if (!confirm('Delete the magic item "' + (p.name || 'Unnamed item') + '"? This cannot be undone.')) return;
-    if (where === 'cloud') C().remove(p.id).catch(function (e) { alert(e.message); });
-    else { local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll(); notify(); }
-    clearDraft(p.id);
-    if (cur && cur.id === p.id) { clearTimeout(saveTimer); saveTimer = null; cur = null; seq = savedSeq = 0; draw(); }
+    if (where === 'cloud') window.ECCloud.items.remove(p.id).catch(function (e) { alert(e.message); });
+    else { S.removeLocal(p.id); notify(); }
+    S.clearDraft(p.id);
+    if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
   }
   function moveToCloud(p) {
-    var src = cur && cur.id === p.id ? cur : p;
-    C().save(src).then(function () {
-      local = local.filter(function (x) { return x.id !== p.id; }); saveLocalAll();
-      if (cur && cur.id === p.id) { curWhere = 'cloud'; base = src.updated || 0; savedSeq = seq; setStatus(idleStatus(), 'ok'); }
+    S.moveToCloud(p).then(function () {
       msg('Moved to the cloud.'); drawList(); draw(); notify();
     }).catch(function (e) { alert('Could not move: ' + e.message); });
   }
   function startNew(it) {
     if (pending()) persistNow();
-    cur = it; curWhere = cloudOK() ? 'cloud' : 'local'; base = 0; seq = 1; savedSeq = 0;
-    persistNow(); draw(); drawList();
+    cur = it; curWhere = cloudOK() ? 'cloud' : 'local';
+    S.startNew(); draw(); drawList();
     var t = $('iEditor').querySelector('.miname'); if (t) t.focus();
   }
   $('iNew').onclick = function () { startNew(newItem()); };
@@ -290,7 +247,7 @@
       c.id = newId(); c.name = (c.name || 'Unnamed item') + ' (copy)'; c.source = '';
       startNew(c); msg('Copy created.');
     }));
-    var wh = el('span', 'pwhere ' + stat[1], stat[0] || idleStatus()); wh.id = 'iWhere'; bar.appendChild(wh);
+    var st = S.status(), wh = el('span', 'pwhere ' + st[1], st[0]); wh.id = 'iWhere'; bar.appendChild(wh);
     root.appendChild(bar);
 
     var main = el('main', 'mimain'), left = el('div', 'leftcol mileft'), aside = el('aside', 'miprev');
@@ -466,8 +423,9 @@
     var done;
     if (target === 'cloud') {
       msg('Saving ' + todo.length + ' item(s) …');
-      done = (C().saveMany ? C().saveMany(todo, function (d, t) { msg('Saving ' + d + ' / ' + t + ' …'); }) : Promise.all(todo.map(function (p) { return C().save(p); })));
-    } else { todo.forEach(function (p) { local.unshift(p); }); saveLocalAll(); notify(); done = Promise.resolve(); }
+      var C = window.ECCloud.items;
+      done = (C.saveMany ? C.saveMany(todo, function (d, t) { msg('Saving ' + d + ' / ' + t + ' …'); }) : Promise.all(todo.map(function (p) { return C.save(p); })));
+    } else { S.addLocal(todo); notify(); done = Promise.resolve(); }
     return done.then(function () {
       drawList();
       if (todo.length === 1) openItem(todo[0], target);
@@ -482,44 +440,7 @@
     var last = (lsGet('ec-item-last') || '').split(':'), hit = allItems().filter(function (x) { return x.where === last[0] && x.p.id === last[1]; })[0];
     if (hit) openItem(hit.p, hit.where);
   }
-  var restoring = false, again = false;
-  function restoreDrafts() {
-    if (restoring) { again = true; return; } restoring = true; again = false;
-    var d = drafts();
-    var jobs = Object.keys(d).map(function (id) {
-      var x = d[id], p = normalize(x.item);
-      if (cur && cur.id === id && dirty()) return null;
-      var isCloud = x.where === 'cloud';
-      if (isCloud && !(cloudOK() && cloudSynced())) return null;
-      var have = (isCloud ? cloudItems : local).filter(function (q) { return q.id === id; })[0], hu = have ? (have.updated || 0) : 0, du = p.updated || 0;
-      if (have && du <= hu) { clearDraft(id); return null; }
-      var b = x.base == null ? hu : x.base;
-      if (have && hu > b) { p.id = newId(); p.name = (p.name || 'Unnamed item') + ' (unsaved changes ' + new Date(x.at || du).toLocaleString() + ')'; }
-      p.updated = Date.now();
-      var done = isCloud ? C().save(p) : Promise.resolve((function () { var i = local.findIndex(function (q) { return q.id === p.id; }); if (i < 0) local.unshift(p); else local[i] = p; saveLocalAll(); })());
-      return done.then(function () { clearDraft(id); if (cur && cur.id === p.id && !dirty()) { cur = JSON.parse(JSON.stringify(p)); base = p.updated; draw(); } return p.name || 'Unnamed item'; }).catch(function () { return null; });
-    }).filter(Boolean);
-    Promise.all(jobs).then(function (names) { restoring = false; names = names.filter(Boolean); if (names.length) { msg('Restored unsaved changes: ' + names.join(', ') + '.'); drawList(); } if (again) restoreDrafts(); });
-  }
-  function hookCloud() {
-    if (!C()) return;
-    C().onChange(function (list) {
-      cloudItems = list.map(normalize);
-      var synced = cloudSynced() && cloudOK();
-      if (cur && curWhere === 'cloud' && synced) {
-        var fresh = cloudItems.filter(function (p) { return p.id === cur.id; })[0];
-        if (fresh && (fresh.updated || 0) > base) {
-          if (!dirty() && !saving) { cur = JSON.parse(JSON.stringify(fresh)); base = cur.updated || 0; setStatus(idleStatus(), ''); draw(); }
-          else if (!saving) persistNow();
-        } else if (dirty() && !saving && !saveTimer) persistNow();
-      }
-      if (synced) restoreDrafts();
-      if (!cur) restoreLast();
-      drawList(); notify();
-    });
-  }
-  if (window.ECCloud) hookCloud(); else window.addEventListener('ec-cloud-ready', hookCloud, { once: true });
-  restoreDrafts();
+  S.start();
 
   window.MagicItems = {
     html: itemHtml, text: itemText, normalize: normalize, importItems: importItems,
