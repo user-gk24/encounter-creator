@@ -33,9 +33,9 @@
   function remove(i) { items.splice(i, 1); persist(); draw(); }
   function edit(it) {
     if (isItem(it)) { if (window.MagicItems) window.MagicItems.open(it.id, it.data, 'viewer'); return; }
-    var p = it.src === 'cloud' && window.ECCloud ? window.ECCloud.open(it.id) : null;
+    var p = it.src === 'cloud' && window.Monsters ? window.Monsters.open(it.id) : null;
     Promise.resolve(p).then(function (r) {
-      if (r === null || r === undefined) return importJSONData(it.data);   // not in the cloud list (e.g. logged out)
+      if (r === null || r === undefined) return importJSONData(it.data);   // not in the list (any more)
       return r;
     }).then(function (ok) { if (ok !== false && window.UI) window.UI.show('builder', 'viewer'); })
       .catch(function (e) { alert('Could not open: ' + e.message); });
@@ -72,7 +72,7 @@
       card.appendChild(hd);
       grid.appendChild(card);
     });
-    if (typeof drawList === 'function' && list) drawList();
+    if (typeof drawList === 'function' && list && kindF) drawList();
     updReset();
   }
 
@@ -101,41 +101,61 @@
   function updReset() { $('vResetSizes').hidden = !items.some(function (x) { return x.w || x.h; }); }
   $('vResetSizes').onclick = function () { items.forEach(function (x) { delete x.w; delete x.h; }); persist(); draw(); };
 
-  // ---- List of saved monsters (same style as in the builder) ----
+  // ---- List of saved monsters and magic items ----
   var list = $('vList'), lwrap = $('vListWrap'), ltog = $('vListToggle');
   var collapsed = lsGet('ec-vlist-collapsed') === '1';
-  function cloudList() { return window.ECCloud ? window.ECCloud.list() : []; }
+  var kindF = $('vKindF'), crF = $('vCrF'), tyF = $('vTypeF');
+  function monsterList() { return window.Monsters ? window.Monsters.list() : []; }
+  function itemList() { return window.MagicItems ? window.MagicItems.list().map(function (x) { return x.p; }) : []; }
+  function fillFilters() {
+    var k = kindF.value, ty = tyF.value;
+    crF.hidden = k === 'items';
+    tyF.innerHTML = ''; tyF.appendChild(new Option('All types', ''));
+    (k === 'items' ? ['Armor', 'Potion', 'Ring', 'Rod', 'Scroll', 'Staff', 'Wand', 'Weapon', 'Wondrous Item'] : TYPES).forEach(function (t) { tyF.appendChild(new Option(t.charAt(0).toUpperCase() + t.slice(1), t)); });
+    tyF.value = ty; if (tyF.value !== ty) tyF.value = '';
+  }
+  if (!crF.options.length) { crF.appendChild(new Option('All CR', '')); CR.forEach(function (c, i) { crF.appendChild(new Option('CR ' + c[0], String(i))); }); }
+  kindF.value = lsGet('ec-vlist-kind') || 'monsters'; fillFilters();
+  kindF.onchange = function () { lsSet('ec-vlist-kind', kindF.value); fillFilters(); drawList(); };
+  crF.onchange = tyF.onchange = drawList;
+  function row(name, info, source, inView, toggle) {
+    var li = el('li'); if (inView) li.className = 'active';
+    var open = btn('', inView ? 'Show it in the viewer' : 'Add to the viewer', function () { toggle(false); }, 'open');
+    open.appendChild(el('b', '', name)); open.appendChild(el('span', '', ' ' + info));
+    if (source) open.appendChild(el('i', 'srdb', source));
+    li.appendChild(open);
+    li.appendChild(btn(inView ? 'Remove' : 'Add', inView ? 'Remove from the viewer' : 'Add to the viewer', function () { toggle(true); }, 'ghost del'));
+    return li;
+  }
   function drawList() {
-    var f = search.value.trim().toLowerCase(), all = cloudList();
+    var f = search.value.trim().toLowerCase(), items2 = kindF.value === 'items', n;
     list.innerHTML = '';
-    if (!window.ECCloud || !window.ECCloud.loggedIn()) {
-      list.innerHTML = '<li class="empty">Log in on the Builder tab to see your saved monsters – or use “Open JSON files”.</li>';
+    if (!items2) {
+      var all = monsterList(); n = all.length;
+      var shown = all.filter(function (m) { return Monsters.matches(m, f, crF.value, tyF.value); }).sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
+      if (!shown.length) list.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No monsters yet – build one in the Builder or use “Open JSON files”.') + '</li>';
+      shown.slice(0, 300).forEach(function (m) {
+        var ex = items.filter(function (x) { return !isItem(x) && x.src === 'cloud' && x.id === m.id; })[0];
+        list.appendChild(row(m.name || 'Unnamed', 'CR ' + (m.cr || '?'), m.source, !!ex, function (rm) {
+          if (ex && rm) { items = items.filter(function (x) { return x !== ex; }); persist(); draw(); }
+          else if (ex) flash(ex.key);
+          else add({ src: 'cloud', id: m.id, name: m.name, data: m.data });
+        }));
+      });
     } else {
-      var shown = all.filter(function (m) { return (!f || (m.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !m.source); });
-      if (!shown.length) list.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No monsters saved yet.') + '</li>';
-      shown.forEach(function (m) {
-        var inView = items.some(function (x) { return x.src === 'cloud' && x.id === m.id; });
-        var li = document.createElement('li'); if (inView) li.className = 'active';
-        var open = document.createElement('button'); open.type = 'button'; open.className = 'open';
-        open.innerHTML = '<b></b> <span></span>';
-        open.querySelector('b').textContent = m.name || 'Unnamed';
-        open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
-        if (m.source) { var bd = document.createElement('i'); bd.className = 'srdb'; bd.textContent = m.source; open.appendChild(bd); }
-        open.title = inView ? 'Show it in the viewer' : 'Add to the viewer';
-        open.onclick = function () {
-          if (inView) { var ex = items.filter(function (x) { return x.src === 'cloud' && x.id === m.id; })[0]; flash(ex.key); }
-          else add({ src: 'cloud', id: m.id, name: m.name, data: m.data });
-        };
-        var tg = document.createElement('button'); tg.type = 'button'; tg.className = 'ghost del';
-        tg.textContent = inView ? 'Remove' : 'Add';
-        tg.onclick = function () {
-          if (inView) { items = items.filter(function (x) { return !(x.src === 'cloud' && x.id === m.id); }); persist(); draw(); }
-          else add({ src: 'cloud', id: m.id, name: m.name, data: m.data });
-        };
-        li.appendChild(open); li.appendChild(tg); list.appendChild(li);
+      var its = itemList(); n = its.length;
+      var sh = its.filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !p.source) && (!tyF.value || p.type === tyF.value); })
+        .sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); });
+      if (!sh.length) list.innerHTML = '<li class="empty">' + (its.length ? 'No match.' : 'No magic items yet – create some in Magic Items.') + '</li>';
+      sh.slice(0, 300).forEach(function (p) {
+        var ex = items.filter(function (x) { return isItem(x) && x.src !== 'file' && x.id === p.id; })[0];
+        list.appendChild(row(p.name || 'Unnamed item', [p.type, p.rarity === 'custom' ? p.rarityText : p.rarity].filter(Boolean).join(', '), p.source, !!ex, function (rm) {
+          if (ex && rm) { items = items.filter(function (x) { return x !== ex; }); persist(); draw(); }
+          else if (ex) flash(ex.key);
+          else add({ kind: 'item', src: 'local', id: p.id, name: p.name, data: JSON.parse(JSON.stringify(p)) });
+        }));
       });
     }
-    var n = all.length;
     lwrap.hidden = collapsed;
     ltog.textContent = (collapsed ? 'Show list' : 'Hide list') + (n ? ' (' + n + ')' : '') + (collapsed ? ' ▾' : ' ▴');
     ltog.setAttribute('aria-expanded', String(!collapsed));
@@ -148,27 +168,25 @@
   });
 
   // Saved monsters update live in the viewer
-  function hookCloud() {
-    window.ECCloud.onChange(function (list) {
-      var changed = false;
-      items.forEach(function (it) {
-        if (it.src !== 'cloud') return;
-        var m = list.filter(function (x) { return x.id === it.id; })[0];
-        if (m && JSON.stringify(m.data) !== JSON.stringify(it.data)) { it.data = m.data; it.name = m.name; changed = true; }
-      });
-      if (changed) { persist(); draw(); } else drawList();
+  if (window.Monsters) window.Monsters.onChange(function (all) {
+    var changed = false;
+    items.forEach(function (it) {
+      if (isItem(it) || it.src !== 'cloud') return;
+      var m = all.filter(function (x) { return x.p.id === it.id; })[0];
+      if (m && JSON.stringify(m.p.data) !== JSON.stringify(it.data)) { it.data = m.p.data; it.name = m.p.name; changed = true; }
     });
-    drawList();
-  }
-  if (window.ECCloud) hookCloud(); else window.addEventListener('ec-cloud-ready', hookCloud, { once: true });
+    if (changed) { persist(); draw(); } else drawList();
+  });
+  window.addEventListener('ec-items', function () { if (kindF.value === 'items') drawList(); });
 
   // ---- Other sources ----
   $('vAddCurrent').onclick = function () {
-    var data = collectJSON(), cid = window.__cloudCurrentId;
-    var saved = cid && cloudList().some(function (m) { return m.id === cid; });
-    var dirty = window.AutoSave ? window.AutoSave.isDirty(data) : true;
-    if (saved && !dirty) add({ src: 'cloud', id: cid, name: data.basic.name, data: data });
-    else add({ src: 'builder', name: data.basic.name, data: data });
+    var c = window.Monsters.current();
+    if (c.saved) { add({ src: 'cloud', id: c.id, name: c.name, data: c.data }); return; }
+    // the same unchanged builder monster only once
+    var same = items.filter(function (x) { return x.src === 'builder' && JSON.stringify(x.data) === JSON.stringify(c.data); })[0];
+    if (same) { flash(same.key); return; }
+    add({ src: 'builder', name: c.name, data: c.data });
   };
   $('vAddFiles').onclick = function () { $('vFiles').click(); };
   $('vFiles').onchange = function (e) {

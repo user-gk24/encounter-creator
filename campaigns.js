@@ -49,7 +49,7 @@
   function create(name) {
     if (S.pending()) S.persist();
     cur = newCampaign(name); curWhere = S.cloudOK() ? 'cloud' : 'local';
-    S.startNew(); notify();
+    S.startUnsaved(); notify();   // saved with the first change
     return cur;
   }
   function remove(id) {

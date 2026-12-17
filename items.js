@@ -53,10 +53,7 @@
 
   // ---- Rendering ----
   // **bold**, ***bold italic***, *italic* / _italic_, blank line = new paragraph, "- " = list, single line break kept
-  function inline(s) {
-    return h(s).replace(/\*\*\*([^*]+?)\*\*\*/g, '<b><i>$1</i></b>').replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>')
-      .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, '$1<i>$2</i>').replace(/(^|[^\w])_([^_\n]+?)_(?!\w)/g, '$1<i>$2</i>');
-  }
+  var inline = fmtInline;   // shared.js (also used for stat blocks)
   function paras(s, lead) {
     var ps = String(s || '').replace(/\r/g, '').split(/\n\s*\n/).filter(function (p) { return p.trim(); });
     if (!ps.length) return lead ? '<p>' + lead + '</p>' : '';
@@ -109,7 +106,7 @@
   }
   function itemText(it) {
     it = normalize(JSON.parse(JSON.stringify(it)));
-    var out = [it.name || 'Unnamed item', headerLine(it, '2024'), ''];
+    var out = [it.name || 'Unnamed item', headerLine(it, window.sbStyle), ''];
     if (it.description) out.push(it.description, '');
     var cl = chargesLine(it); if (cl) out.push(cl, '');
     it.features.forEach(function (f) {
@@ -131,7 +128,7 @@
     getCur: function () { return cur; }, setCur: function (p) { cur = p; },
     getWhere: function () { return curWhere; }, setWhere: function (w) { curWhere = w; },
     onStatus: function (stat) { var e = $('iWhere'); if (e) { e.textContent = stat[0]; e.className = 'pwhere ' + (stat[1] || ''); } },
-    onSaved: function (where) { if (where === 'local') notify(); },
+    onSaved: function (where) { drawListSoon(); if (where === 'local') notify(); },
     onConflict: function (fresh, mine) {
       draw(); drawList();
       alert('"' + (fresh.name || 'Unnamed item') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
@@ -206,7 +203,13 @@
     S.startNew(); draw(); drawList();
     var t = $('iEditor').querySelector('.miname'); if (t) t.focus();
   }
-  $('iNew').onclick = function () { startNew(newItem()); };
+  // New item: an empty editor with the name field focused; saved once something is entered
+  $('iNew').onclick = function () {
+    if (pending()) persistNow();
+    cur = newItem(); curWhere = cloudOK() ? 'cloud' : 'local';
+    S.startUnsaved(); draw(); drawList();
+    var t = $('iEditor').querySelector('.miname'); if (t) t.focus();
+  };
   $('iImport').onclick = function () { $('iFiles').click(); };
   $('iFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
@@ -240,7 +243,7 @@
     var bar = el('div', 'pbar');
     bar.appendChild(btn('Export JSON', 'Download this item as a JSON file', exportItem));
     bar.appendChild(btn('Download JPEG', 'Save the item card as an image', jpegItem, 'ghost mijpg'));
-    bar.appendChild(btn('Copy as text', 'Copy the item as plain text', copyItem));
+    var cpb = btn('Copy as text', 'Copy the item as plain text', function () { copyItem(cpb); }); bar.appendChild(cpb);
     bar.appendChild(btn('Print', 'Print the item card', printItem));
     bar.appendChild(btn('Add to viewer', 'Show this item in the viewer', function () { toViewer(cur, curWhere); }));
     bar.appendChild(btn('Duplicate', 'Make a copy of this item', function () {
@@ -319,7 +322,7 @@
     var n = el('input', 'mifname'); n.placeholder = 'Feature name, e.g. Spells'; n.setAttribute('aria-label', 'Feature name'); top.appendChild(bindText(n, f, 'name'));
     top.appendChild(btn('▲', 'Move up', function () { move(cur.features, i, -1); }));
     top.appendChild(btn('▼', 'Move down', function () { move(cur.features, i, 1); }));
-    top.appendChild(btn('✕', 'Remove feature', function () { if ((!f.text && !f.name && !f.table) || confirm('Remove this feature?')) { cur.features.splice(i, 1); changed(true); } }, 'ghost rm'));
+    top.appendChild(removeBtn('feature', function () { return !!(f.text.trim() || f.name.trim() || f.table); }, function () { cur.features.splice(i, 1); changed(true); }));
     box.appendChild(top);
     var t = el('textarea'); t.rows = 3; t.placeholder = 'Text of the feature (no name = a normal paragraph)'; t.setAttribute('aria-label', 'Feature text');
     box.appendChild(bindText(t, f, 'text'));
@@ -335,7 +338,7 @@
     var cr = el('tr'); cr.appendChild(el('td'));
     for (var c = 0; c < cols; c++) (function (c) {
       var td = el('td');
-      if (cols > 1) td.appendChild(btn('✕', 'Remove column ' + (c + 1), function () { t.rows.forEach(function (r) { r.splice(c, 1); }); changed(true); }, 'ghost mitx'));
+      if (cols > 1) td.appendChild(removeBtn('column ' + (c + 1), function () { return t.rows.some(function (r) { return String(r[c]).trim(); }); }, function () { t.rows.forEach(function (r) { r.splice(c, 1); }); changed(true); }));
       cr.appendChild(td);
     })(c);
     tb.appendChild(cr);
@@ -351,14 +354,17 @@
         };
         td.appendChild(inp); tr.appendChild(td);
       });
-      var x = el('td'); if (ri > 0 && t.rows.length > 2) x.appendChild(btn('✕', 'Remove row ' + ri, function () { t.rows.splice(ri, 1); changed(true); }, 'ghost mitx'));
+      var x = el('td'); if (ri > 0 && t.rows.length > 2) x.appendChild(removeBtn('row ' + ri, function () { return r.some(function (v) { return String(v).trim(); }); }, function () { t.rows.splice(ri, 1); changed(true); }));
       tr.appendChild(x); tb.appendChild(tr);
     });
     var sc = el('div', 'mitscroll'); sc.appendChild(tb); wrap.appendChild(sc);
     var br = el('div', 'miadd');
     br.appendChild(btn('+ Row', 'Add a row', function () { t.rows.push(t.rows[0].map(function () { return ''; })); changed(true); }));
     br.appendChild(btn('+ Column', 'Add a column', function () { t.rows.forEach(function (r) { r.push(''); }); changed(true); }));
-    br.appendChild(btn('Remove table', 'Remove the table', function () { if (confirm('Remove this table?')) { f.table = null; changed(true); } }, 'ghost rm'));
+    br.appendChild(btn('Remove table', 'Remove the table', function () {
+      if (t.title.trim() || t.rows.some(function (r) { return r.some(function (v) { return String(v).trim(); }); })) { if (!confirm('Remove this table?')) return; }
+      f.table = null; changed(true);
+    }, 'ghost rm'));
     wrap.appendChild(br);
     return wrap;
   }
@@ -385,10 +391,7 @@
         .then(function (b) { return saveBlob(dir, b, name); });
     }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Could not create the image: ' + e.message); });
   }
-  function copyItem() {
-    if (!cur) return; var t = itemText(cur);
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { msg('Copied as text.'); }, function () { prompt('Copy the text:', t); });
-  }
+  function copyItem(b) { if (cur) copyToClipboard(itemText(cur), b); }
   function printItem() { UI.print('items'); }
   function toViewer(it, where) {
     if (!window.Viewer) return;

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monster Stat Block Builder</title>
-<link rel="stylesheet" href="fonts.css?v=20261218d">
-<link rel="stylesheet" href="style.css?v=20261218d">
+<link rel="stylesheet" href="fonts.css?v=20261218f">
+<link rel="stylesheet" href="style.css?v=20261218f">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -33,19 +33,14 @@
 <section id="view-builder" class="pane" aria-label="Builder">
 <main>
 <div class="leftcol">
-<section id="cloud" class="cloud">
-<div class="crow"><b>My monsters</b></div>
-<div class="in-only">
-<div class="crow"><button type="button" id="cloudSave">Save to cloud</button><button type="button" class="ghost" id="cloudSaveNew">Save as copy</button><button type="button" class="ghost" id="cloudNew">New monster</button><button type="button" class="ghost" id="cloudBulk">Upload JSON files…</button><input type="file" id="cloudBulkFile" accept=".json,application/json" multiple hidden></div>
-<div class="crow cur-row"><div id="cloudCurrent" class="cur">New monster (not saved yet)</div><span class="lright"><label class="srdf" title="Show monsters imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link" id="listToggle" aria-controls="cloudListWrap">Hide list ▴</button></span></div>
-<div id="cloudListWrap">
-<input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters">
-<ul id="cloudList"></ul>
-</div>
-</div>
+<section id="cloud" class="cloud plist mlist" aria-label="My monsters">
+<div class="crow"><b>My monsters</b><span class="lright"><label class="srdf" title="Show monsters imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link" id="listToggle" aria-controls="cloudListWrap">Hide list ▴</button></span></div>
+<div class="crow"><button type="button" id="mNew">New monster</button><button type="button" class="ghost" id="mImport">Import JSON…</button><input type="file" id="mFiles" accept=".json,application/json" multiple hidden></div>
+<div id="cloudListWrap"><div class="isrow"><input id="cloudSearch" placeholder="Search monsters..." aria-label="Search monsters" autocomplete="off"><select id="mCrF" aria-label="Filter by challenge rating"></select><select id="mTypeF" aria-label="Filter by creature type"></select></div><ul id="cloudList"></ul></div>
 <div id="cloudMsg" class="cmsg"></div>
 <dialog id="cloudDialog" class="cdialog"><p id="cloudDialogText"></p><form method="dialog"><button>OK</button></form></dialog>
 </section>
+<div id="mBar" class="pbar mbar"></div>
 <form id="f" onsubmit="return false" autocomplete="off">
 <fieldset><legend>Basics</legend><div class="grid">
 <label class="wide">Name<input id="name" placeholder="e.g. Ember Wyrmling"></label>
@@ -82,7 +77,7 @@
 <label>Proficiency bonus<input id="pb" readonly></label>
 </div></fieldset>
 <div id="sections"></div>
-<div class="bar"><button type="button" id="imgBtn" onclick="downloadJpeg()">Download JPEG</button><button type="button" class="ghost" onclick="UI.print('builder')">Print</button><button type="button" class="ghost" onclick="copyText()">Copy as text</button><button type="button" class="ghost" onclick="exportJSON()">Export JSON</button><button type="button" class="ghost" onclick="importClick()">Import JSON</button><input type="file" id="jsonFile" accept=".json,application/json" hidden></div>
+<input type="file" id="jsonFile" accept=".json,application/json" hidden>
 <p class="savebar"><span id="saveStatus"></span> <button type="button" class="link" id="dirBtn" onclick="changeResultsDir()">Change folder</button></p>
 </form>
 </div>
@@ -92,29 +87,29 @@
 <div id="divider" class="divider" role="separator" aria-orientation="vertical" aria-label="Resize split screen" tabindex="0" hidden></div>
 <section id="view-viewer" class="pane" aria-label="Viewer" hidden>
 <div class="viewer">
-<section class="cloud vlist" aria-label="My monsters">
-<div class="crow"><b>My monsters</b><span class="lright"><label class="srdf" title="Show monsters imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link vltoggle" id="vListToggle" aria-controls="vListWrap">Hide list ▴</button></span></div>
+<section class="cloud vlist" aria-label="My monsters and items">
+<div class="crow"><b>My monsters &amp; items</b><span class="lright"><label class="srdf" title="Show entries imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link vltoggle" id="vListToggle" aria-controls="vListWrap">Hide list ▴</button></span></div>
 <div id="vListWrap">
-<input id="vSearch" placeholder="Search monsters..." aria-label="Search monsters" autocomplete="off">
+<div class="isrow"><select id="vKindF" aria-label="Show monsters or magic items"><option value="monsters">Monsters</option><option value="items">Magic items</option></select><input id="vSearch" placeholder="Search..." aria-label="Search" autocomplete="off"><select id="vCrF" aria-label="Filter by challenge rating"></select><select id="vTypeF" aria-label="Filter by type"></select></div>
 <ul id="vList"></ul>
 </div>
 </section>
 <div class="vbar">
 <button type="button" class="ghost" id="vAddCurrent">+ Current builder monster</button>
-<button type="button" class="ghost" id="vAddFiles">+ Open JSON files…</button><input type="file" id="vFiles" accept=".json,application/json" multiple hidden>
+<button type="button" class="ghost" id="vAddFiles">Import JSON…</button><input type="file" id="vFiles" accept=".json,application/json" multiple hidden>
 <label class="vcols">Columns <select id="vCols"><option value="auto">Auto</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
 <button type="button" class="ghost" id="vResetSizes" hidden>Reset sizes</button>
 <button type="button" class="ghost" id="vPrint">Print</button>
 <button type="button" class="ghost" id="vClear">Clear all</button>
 </div>
-<p id="vEmpty" class="vempty">No stat blocks yet. Add saved monsters, open JSON files, or add the monster you are building.</p>
+<p id="vEmpty" class="vempty">Nothing here yet. Add monsters or magic items from the list, import JSON files, or add the monster you are building.</p>
 <div id="vGrid" class="vgrid"></div>
 </div>
 </section>
 <section id="view-prep" class="pane" aria-label="Session prep" hidden>
 <div class="prep">
 <section class="cloud plist" aria-label="Session preps">
-<div class="crow"><b>Session preps</b><span class="lright"><button type="button" class="link" id="pListToggle" aria-controls="pListWrap">Hide list ▴</button></span></div>
+<div class="crow"><b>Session preps</b><span class="lright"><label class="srdf" title="Show SRD monsters and items when adding them to a block"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link" id="pListToggle" aria-controls="pListWrap">Hide list ▴</button></span></div>
 <div class="crow"><button type="button" id="pNew">New session prep</button><button type="button" class="ghost" id="pNewCamp">New campaign</button><button type="button" class="ghost" id="pImport">Import JSON…</button><input type="file" id="pFiles" accept=".json,application/json" multiple hidden></div>
 <div id="pListWrap"><input id="pSearch" placeholder="Search session preps..." aria-label="Search session preps" autocomplete="off"><ul id="pList"></ul></div>
 <div id="pMsg" class="cmsg"></div>
@@ -144,18 +139,19 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261218d"></script>
-<script src="shared.js?v=20261218d"></script>
-<script src="store.js?v=20261218d"></script>
-<script src="app.js?v=20261218d"></script>
-<script src="autosave.js?v=20261218d"></script>
-<script src="viewer.js?v=20261218d"></script>
-<script src="images.js?v=20261218d"></script>
-<script src="campaigns.js?v=20261218d"></script>
-<script src="prep.js?v=20261218d"></script>
-<script src="items.js?v=20261218d"></script>
-<script src="ui.js?v=20261218d"></script>
-<script src="formats.js?v=20261218d"></script>
-<script type="module" src="cloud.js?v=20261218d"></script>
+<script src="vendor/html2canvas.min.js?v=20261218f"></script>
+<script src="shared.js?v=20261218f"></script>
+<script src="store.js?v=20261218f"></script>
+<script src="app.js?v=20261218f"></script>
+<script src="autosave.js?v=20261218f"></script>
+<script src="monsters.js?v=20261218f"></script>
+<script src="viewer.js?v=20261218f"></script>
+<script src="images.js?v=20261218f"></script>
+<script src="campaigns.js?v=20261218f"></script>
+<script src="prep.js?v=20261218f"></script>
+<script src="items.js?v=20261218f"></script>
+<script src="ui.js?v=20261218f"></script>
+<script src="formats.js?v=20261218f"></script>
+<script type="module" src="cloud.js?v=20261218f"></script>
 </body>
 </html>

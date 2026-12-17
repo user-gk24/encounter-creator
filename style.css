@@ -25,7 +25,8 @@ textarea{min-height:64px;resize:vertical}
 .entry input{background:var(--panel)}
 button{font:inherit;cursor:pointer;border-radius:4px;padding:6px 12px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink)}
 button.ghost{background:transparent;color:var(--accent)}
-button.rm{padding:6px 10px;flex:none}
+button.rm{padding:4px 9px;flex:none}
+.pmons button.rm{border:0}
 .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 #preview{position:sticky;top:12px}
 @media(max-width:860px){#preview{position:static}}
@@ -504,9 +505,9 @@ body.lbox-open{overflow:hidden}
 .pverlist li{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line)}
 .pverlist li span{flex:1;color:var(--mute);font-size:.9em}
 /* ---- Magic items ---- */
-.items .isrow{display:flex;gap:8px}
-.items .isrow input{flex:1}
-.items .isrow select{width:auto}
+.isrow{display:flex;gap:8px;flex-wrap:wrap}
+.isrow input{flex:1;min-width:160px}
+.isrow select{width:auto}
 main.mimain{max-width:none;margin:0;padding:0}
 .miprev{position:sticky;top:12px}
 @container (max-width: 820px){.miprev{position:static}}
@@ -591,3 +592,14 @@ body.cloud-in .acct .out-only,body.cloud-off .acct{display:none}
 @media(max-width:600px){header.top{flex-wrap:wrap}.acct{white-space:normal;flex-basis:100%;text-align:left;margin-left:0}}
 .acct button.link{background:none;border:0;padding:0;min-height:0;color:var(--accent);text-decoration:underline;font:inherit;cursor:pointer;box-shadow:none}
 .dver{margin-top:auto;padding:16px 4px 4px;font-size:.75rem;color:var(--mute);opacity:.8}
+/* Builder toolbar + list (same look as magic items / session preps) */
+.mbar{margin:0 0 12px}
+#cloud.plist{margin-bottom:12px}
+/* Short note next to a button (e.g. "Copied") */
+.bnote{font-size:.8rem;color:var(--mute);align-self:center}
+.bnote.bad{color:#e05a4a}
+/* Formatted text in stat blocks: bullet points and paragraphs inside an entry */
+.sb .fbul{display:block;padding-left:1.1em;text-indent:-.8em}
+.sb .fbul::before{content:"• ";color:var(--sb-red)}
+.sb .fpar{display:block;height:.45em}
+@media print{.mbar,.bnote{display:none!important}}

@@ -12,7 +12,8 @@
 //   cloud()           the cloud part of ECCloud (save, remove, onChange, synced, maybe saveMany)
 //   normalize(p)      fills in missing fields
 //   getCur(), setCur(p), getWhere(), setWhere(w)   the open entry and where it is stored
-//   optional: history(p, why, force), legacyDrafts(drafts), beforeCloud(p),
+//   optional: auto() - false = don't save by itself (only persist() saves), setTitle(p, title),
+//             history(p, why, force), legacyDrafts(drafts), beforeCloud(p),
 //             onStatus(stat), onSaved(where), onConflict(fresh, mine), onReplaced(),
 //             onRestored(names), onChange()
 var ECStore = (function () {
@@ -20,6 +21,8 @@ var ECStore = (function () {
     var local = [], cloud = [], saveTimer = null, retryT = null;
     var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
     var T = o.titleKey;
+    function auto() { return !o.auto || o.auto(); }
+    function setTitle(p, t) { if (o.setTitle) o.setTitle(p, t); else p[T] = t; }
     var FAIL = 'Not saved – this browser\'s storage is full or blocked. Use “Export JSON” to keep your work.';
     // What is stored right now (another tab may have changed it since)
     function readLocal() { try { return (JSON.parse(lsGet(o.key)) || []).map(o.normalize); } catch (e) { return local.slice(); } }
@@ -99,7 +102,7 @@ var ECStore = (function () {
     function conflictCopy(fresh, w) {
       var mine = JSON.parse(JSON.stringify(cur())), oldId = mine.id;
       hist(mine, 'conflict', true);
-      mine.id = newId(); mine[T] = (mine[T] || o.untitled) + ' (my changes ' + hhmm() + ')'; mine.updated = Date.now();
+      mine.id = newId(); setTitle(mine, (mine[T] || o.untitled) + ' (my changes ' + hhmm() + ')'); mine.updated = Date.now();
       clearDraft(oldId);
       w = w || 'cloud';
       o.setCur(mine); base = 0; setDraft(mine, w, 0);
@@ -116,8 +119,8 @@ var ECStore = (function () {
         retryT = setTimeout(persistNow, 15000);
       });
     }
-    function changed() { seq++; clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 900); }
-    window.addEventListener('pagehide', function () { if (pending()) persistNow(); });
+    function changed() { seq++; clearTimeout(saveTimer); if (auto()) saveTimer = setTimeout(persistNow, 900); }
+    window.addEventListener('pagehide', function () { if (pending() && auto()) persistNow(); });
     window.addEventListener('beforeunload', function (e) {
       if (!pending()) return;
       persistNow();
@@ -141,7 +144,7 @@ var ECStore = (function () {
         var b = x.base == null ? hu : x.base;
         if (have && hu > b) {    // somebody saved in between: keep both
           hist(p, 'draft (conflict)', true);
-          p.id = newId(); p[T] = (p[T] || o.untitled) + ' (unsaved changes ' + new Date(x.at || du).toLocaleString() + ')';
+          p.id = newId(); setTitle(p, (p[T] || o.untitled) + ' (unsaved changes ' + new Date(x.at || du).toLocaleString() + ')');
         }
         p.updated = Date.now();
         var done = isCloud ? api().save(p) : (putLocal(p) ? Promise.resolve() : Promise.reject(new Error('storage full')));
@@ -172,8 +175,8 @@ var ECStore = (function () {
               hist(c, 'replaced by a newer cloud version', true);
               o.setCur(JSON.parse(JSON.stringify(fresh))); base = cur().updated || 0; setStatus(idle(), '');
               if (o.onReplaced) o.onReplaced();
-            } else if (!saving) persistNow();   // -> keeps both versions
-          } else if (dirty() && !saving && !saveTimer) persistNow();   // was waiting for the cloud
+            } else if (!saving && auto()) persistNow();   // -> keeps both versions
+          } else if (dirty() && !saving && !saveTimer && auto()) persistNow();   // was waiting for the cloud
         }
         if (ok) restoreDrafts();
         if (o.onChange) o.onChange();
@@ -222,6 +225,8 @@ var ECStore = (function () {
       // the open entry
       opened: function () { var c = cur(); base = c ? (c.updated || 0) : 0; seq = savedSeq = 0; setStatus(idle(), ''); },
       startNew: function () { base = 0; seq = 1; savedSeq = 0; return persistNow(); },
+      // a new, still empty entry: saved with the first change (nothing is stored before)
+      startUnsaved: function () { clearTimeout(saveTimer); saveTimer = null; base = 0; seq = savedSeq = 0; setStatus('New – saved as soon as you enter something', ''); },
       closed: function () { clearTimeout(saveTimer); saveTimer = null; seq = savedSeq = 0; },
       changed: changed, persist: persistNow, pending: pending, dirty: dirty, saving: function () { return saving; },
       status: function () { return stat[0] ? stat : [idle(), '']; }, idle: idle, setStatus: setStatus,

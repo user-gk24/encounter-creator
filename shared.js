@@ -22,3 +22,51 @@ function fileSlug(name, fallback) {
   s = s.replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/-{2,}/g, '-').replace(/^-+|-+$/g, '').toLowerCase();
   return s || fallback;
 }
+
+// ---- Safe text formatting (magic items and stat blocks) ----
+// **bold**, ***bold italic***, *italic* or _italic_. The text is always escaped first (no HTML from the text).
+function fmtInline(s) {
+  return esc(s == null ? '' : s).replace(/\*\*\*([^*]+?)\*\*\*/g, '<b><i>$1</i></b>').replace(/\*\*([^*]+?)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+?)\*(?!\*)/g, '$1<i>$2</i>').replace(/(^|[^\w])_([^_\n]+?)_(?!\w)/g, '$1<i>$2</i>');
+}
+// The same rules for text that sits inside a line (a stat block entry): a line break stays a line break,
+// an empty line starts a new paragraph, "- " at the start of a line is a bullet point.
+function fmtLines(s) {
+  return String(s == null ? '' : s).replace(/\r/g, '').split(/\n\s*\n/).map(function (p) {
+    var out = '', prevBul = true;
+    p.split('\n').forEach(function (l) {
+      var m = l.match(/^\s*[-\u2022]\s+(.*)$/);
+      if (m) { out += '<span class="fbul">' + fmtInline(m[1]) + '</span>'; prevBul = true; }
+      else { out += (prevBul ? '' : '<br>') + fmtInline(l); prevBul = false; }
+    });
+    return out;
+  }).join('<span class="fpar"></span>');
+}
+
+// ---- Small shared UI pieces ----
+// A short message right next to a button (e.g. "Copied"), gone after a few seconds
+function flashNote(b, text, bad) {
+  var n = b.nextElementSibling && b.nextElementSibling.classList.contains('bnote') ? b.nextElementSibling : null;
+  if (!n) { n = el('span', 'bnote'); b.insertAdjacentElement('afterend', n); }
+  n.textContent = text; n.classList.toggle('bad', !!bad);
+  clearTimeout(n._t); n._t = setTimeout(function () { n.remove(); }, 2500);
+}
+// "Copy as text" everywhere: copies and says so next to the button (also when it fails)
+function copyToClipboard(text, b) {
+  function ok() { if (b) flashNote(b, 'Copied'); }
+  function fallback() {
+    var a = document.createElement('textarea'), done = false;
+    a.value = text; a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select();
+    try { done = document.execCommand('copy'); } catch (e) { done = false; }
+    a.remove();
+    if (done) ok(); else if (b) flashNote(b, 'Copying was blocked by the browser', true);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
+}
+// One delete rule everywhere: a ✕ button; asks only if the entry has content, empty ones go directly
+function removeBtn(what, hasContent, remove) {
+  return btn('✕', 'Remove ' + what, function () {
+    if (hasContent() && !confirm('Remove ' + what + '?')) return;
+    remove();
+  }, 'ghost rm');
+}

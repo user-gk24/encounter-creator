@@ -173,9 +173,14 @@
 
   // ---- Actions ----
   function fname(m) { return fileSlug(m.basic.name, 'monster') + '.json'; }
-  function cloudReady() { return window.ECCloud && window.ECCloud.loggedIn() && window.ECCloud.isFriend && window.ECCloud.isFriend(); }
   function openInBuilder(m) {
-    return importJSONData(m).then(function (ok) { if (ok !== false) { if (window.UI) UI.show('builder'); if (typeof status === 'function') status('Stat block imported.'); } return ok; });
+    return importJSONData(m).then(function (ok) {
+      if (ok !== false) {
+        if (window.Monsters) window.Monsters.saveCurrent();   // imported = in the list
+        if (window.UI) UI.show('builder'); if (typeof status === 'function') status('Stat block imported.');
+      }
+      return ok;
+    });
   }
   function addToViewer(list) {
     var items = list.map(function (m) { return { src: 'file', name: m.basic.name, data: m }; });
@@ -201,7 +206,7 @@
   dlg.innerHTML = '<div class="ihead"><b class="ititle"></b><button type="button" class="link iclose" aria-label="Close">✕</button></div>'
     + '<div class="ireport"></div>'
     + '<div class="iact"><button type="button" data-a="builder" class="ghost">Open in builder</button><button type="button" data-a="viewer" class="ghost">Add to viewer</button>'
-    + '<button type="button" data-a="cloud" class="ghost">Save to cloud</button><button type="button" data-a="files" class="ghost">Export as files</button></div>'
+    + '<button type="button" data-a="cloud" class="ghost">Save to my monsters</button><button type="button" data-a="files" class="ghost">Export as files</button></div>'
     + '<label class="iskip">If a monster with the same name is already in my list: <select><option value="skip">skip it</option><option value="replace">replace it</option><option value="both">keep both</option></select></label>'
     + '<div class="iprog"></div>'
     + '<div class="ictl"><input class="isearch" placeholder="Search…" aria-label="Search monsters"><label class="iall"><input type="checkbox" checked> Select all</label><span class="icount"></span></div>'
@@ -232,7 +237,7 @@
     q('[data-a=viewer]').disabled = !n;
     q('[data-a=cloud]').disabled = !n; q('[data-a=files]').disabled = !n;
     q('[data-a=viewer]').textContent = 'Add to viewer' + (n ? ' (' + n + ')' : '');
-    q('[data-a=cloud]').textContent = 'Save to cloud' + (n ? ' (' + n + ')' : '');
+    q('[data-a=cloud]').textContent = 'Save to my monsters' + (n ? ' (' + n + ')' : '');
     q('[data-a=files]').textContent = 'Export as files' + (n ? ' (' + n + ')' : '');
   }
   q('.isearch').oninput = drawRows;
@@ -252,8 +257,8 @@
     var l = chosen(), b = this; b.disabled = true; prog('Saving…');
     var mode = q('.iskip select').value;
     if (mode === 'replace' && !confirm('Monsters with the same name in your list will be overwritten (your own changes to them are lost). Continue?')) { b.disabled = false; prog(''); return; }
-    window.ECCloud.saveMany(l, { mode: mode, onProgress: function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); } })
-      .then(function (r) { prog('Saved ' + r.saved + ' new' + (r.replaced ? ', replaced ' + r.replaced : '') + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + '.'); })
+    window.Monsters.saveMany(l, mode, function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); })
+      .then(function (r) { prog('Saved ' + r.saved + ' new' + (r.replaced ? ', replaced ' + r.replaced : '') + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + (r.where === 'cloud' ? ' (cloud).' : ' (this browser).')); })
       .catch(function (e) { prog('Saving failed: ' + e.message); }).then(function () { b.disabled = false; });
   };
   q('[data-a=files]').onclick = function () {
@@ -273,8 +278,7 @@
     q('.ititle').textContent = 'Import ' + cur.length + ' stat block' + (cur.length === 1 ? '' : 's');
     q('.isearch').value = ''; q('.iall input').checked = true; prog('');
     showReport(res.notes);
-    var canCloud = cloudReady();
-    q('[data-a=cloud]').hidden = !canCloud; q('.iskip').hidden = !canCloud;
+    q('[data-a=cloud]').hidden = !window.Monsters; q('.iskip').hidden = !window.Monsters;
     q('[data-a=files]').hidden = !window.FS_OK;
     [].forEach.call(dlg.querySelectorAll('.iact button'), function (b) { b.className = b.dataset.a === ctx ? '' : 'ghost'; });
     drawRows();
@@ -296,7 +300,6 @@
       if (res.notes.length) alert('Imported with notes:\n• ' + res.notes.map(function (n) { return n.msg; }).join('\n• '));
     });
     if (single && ctx === 'viewer') { addToViewer(res.monsters); return Promise.resolve(); }
-    if (single && ctx === 'cloud' && cloudReady()) return window.ECCloud.saveMany(res.monsters, { mode: 'both' }).then(function () {});
     openDialog(res, ctx);
     return Promise.resolve();
   }

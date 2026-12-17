@@ -89,7 +89,9 @@ function addEntry(sec,n,t){
   e.innerHTML='<div class="top"><input class="en" placeholder="'+sec.ph+'" value="'+esc(n||'')+'" aria-label="'+sec.ph+'">'
    +(calc?'<input class="eu" list="usageList" placeholder="Usage, e.g. Recharge 5–6" aria-label="Usage (recharge, per day)"'
      +' title="Shown after the name, e.g. Lightning Breath (Recharge 5–6)">':'')
-   +'<button type="button" class="ghost rm" aria-label="Remove">Remove</button></div>'
+   +'<button type="button" class="ghost mv" data-d="-1" title="Move up" aria-label="Move up">▲</button>'
+   +'<button type="button" class="ghost mv" data-d="1" title="Move down" aria-label="Move down">▼</button>'
+   +'<button type="button" class="ghost rm" title="Remove" aria-label="Remove">✕</button></div>'
    +(calc?'<div class="row"><select class="ek" aria-label="Kind"><option value="">Kind...</option>'
    +'<option value="ability">Ability</option><option value="attack">Attack</option><option value="save">Save</option></select>'
    +'<select class="es" aria-label="Stat used"><option value="">Stat...</option>'+ABS.map(function(a){return'<option value="'+a+'">'+a.toUpperCase()+'</option>'}).join('')+'</select><span class="calc"></span></div>'
@@ -111,7 +113,7 @@ function addEntry(sec,n,t){
    +'<textarea class="et" placeholder="Description'+(calc?' (type [] to insert the DC or attack bonus)':'')+'" aria-label="Description">'+esc(t||'')+'</textarea>';
   e.insertAdjacentHTML('beforeend','<div class="subs-ed"></div><button type="button" class="ghost addsub">+ Sub-point</button>');
   e.querySelector('.addsub').onclick=function(){var r=addSub(e);r.querySelector('.sn').focus();changed(e)};
-  e.querySelector('.rm').onclick=function(){e.remove();render()};
+  wireRow(e,'.top','entry');
   box.appendChild(e);
 }
 // ---- Save builder ----
@@ -137,12 +139,29 @@ function endDot(n){n=String(n||'');return n&&!/[.!?:]$/.test(n.trim())?'.':''}
 function sentence(x){x=x.trim();return x&&!/[.!?]$/.test(x)?x+'.':x}
 // Sub-points of an entry, e.g. "At Will: Detect Magic, Mage Hand" under Spellcasting
 function changed(el){el.dispatchEvent(new Event('change',{bubbles:true}))}
+// ▲ ▼ ✕ of an entry or sub-point. Removing asks only if something was entered (same rule everywhere).
+function wireRow(row,top,what){
+  var bar=row.querySelector(top),box=row.parentNode;
+  [].forEach.call(bar.querySelectorAll('.mv'),function(b){b.onclick=function(){
+    var sib=b.dataset.d==='-1'?row.previousElementSibling:row.nextElementSibling;if(!sib)return;
+    if(b.dataset.d==='-1')row.parentNode.insertBefore(row,sib);else row.parentNode.insertBefore(sib,row);
+    changed(row.parentNode);
+  }});
+  bar.querySelector('.rm').onclick=function(){
+    var filled=[].some.call(row.querySelectorAll('input:not([type=checkbox]),textarea'),function(i){return i.value.trim()})
+      ||[].some.call(row.querySelectorAll('select'),function(s){return s.value&&s.selectedIndex>0});
+    if(filled&&!confirm('Remove this '+what+'?'))return;
+    var p=row.parentNode;row.remove();changed(p);
+  };
+}
 function addSub(e,n,t){
   var r=document.createElement('div');r.className='sub';
-  r.innerHTML='<div class="top"><input class="sn" placeholder="Sub-point name, e.g. At Will or 1/Day Each" aria-label="Sub-point name"><button type="button" class="ghost rmsub" aria-label="Remove sub-point">✕</button></div>'
+  r.innerHTML='<div class="top"><input class="sn" placeholder="Sub-point name, e.g. At Will or 1/Day Each" aria-label="Sub-point name">'
+    +'<button type="button" class="ghost mv" data-d="-1" title="Move up" aria-label="Move up">▲</button><button type="button" class="ghost mv" data-d="1" title="Move down" aria-label="Move down">▼</button>'
+    +'<button type="button" class="ghost rm rmsub" title="Remove sub-point" aria-label="Remove sub-point">✕</button></div>'
     +'<textarea class="sd" rows="2" placeholder="Text, e.g. Detect Magic, Mage Hand" aria-label="Sub-point text"></textarea>';
   r.querySelector('.sn').value=n||'';r.querySelector('.sd').value=t||'';
-  r.querySelector('.rmsub').onclick=function(){r.remove();changed(e)};
+  wireRow(r,'.top','sub-point');
   e.querySelector('.subs-ed').appendChild(r);
   return r;
 }
@@ -172,7 +191,8 @@ window.sbStyle=(function(){try{return localStorage.getItem('ec-style')||'2024'}c
 function sbTitleCase(t){return String(t).replace(/(^|[\s(-])([a-z])/g,function(m,a,b){return a+b.toUpperCase()})}
 // Used by the builder preview and by the viewer (several stat blocks at once).
 function sbVal(v){return v==null?'':String(v)}
-function sbText(v){return esc(v).replace(/\r?\n/g,'<br>')}
+// Text in the stat block: **bold**, *italic*, line breaks, "- " bullets, empty line = new paragraph (shared.js)
+function sbText(v){return fmtLines(v)}
 function sbAbil(data,a){var v=sbVal(data.abilities&&data.abilities[a]);return v===''?10:Number(v)}
 function sbCR(data){var i=Number(sbVal(data.details&&data.details.cr)||0);return CR[i]?i:0}
 function sbPB(data){var txt=CR[sbCR(data)][0],cr=txt.indexOf('/')>-1?0:Number(txt);return cr>=1?2+Math.floor((cr-1)/4):2}
@@ -392,10 +412,7 @@ function render(){
   $('sb').innerHTML=P.html;
   if(window.onBuilderRender)window.onBuilderRender(data);
 }
-function copyText(){
-  var t=$('sb').innerText;
-  try{navigator.clipboard.writeText(t)}catch(e){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
-}
+function copyText(b){copyToClipboard($('sb').innerText||$('sb').textContent,b)}
 function downloadJpeg(){
   var btn=$('imgBtn'),label=btn.textContent;
   if(!window.html2canvas){alert('The image library (vendor/html2canvas.min.js) did not load. Reload the page.');return}

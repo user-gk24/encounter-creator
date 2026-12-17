@@ -24,7 +24,7 @@ const auth = getAuth(app);
 // Local cache: the list still opens when you have no internet at the table
 const db = initializeFirestore(app, { localCache: persistentLocalCache() });
 
-let user = null, unsub = null, currentId = null, monsters = [], friend = false, extraUnsubs = [];
+let user = null, unsub = null, monsters = [], monSynced = false, friend = false, extraUnsubs = [];
 const isAdmin = () => !!user && user.uid === adminUid;
 
 // ---- Friends-only access ----
@@ -95,55 +95,6 @@ function startAdmin() {
   }));
 }
 
-function setCurrent(id, name) {
-  currentId = id;
-  window.__cloudCurrentId = id || null;
-  $('cloudCurrent').textContent = id ? 'Editing: ' + (name || 'Unnamed') : 'New monster (not saved yet)';
-}
-
-function renderList() {
-  const filter = $('cloudSearch').value.trim().toLowerCase();
-  const list = $('cloudList');
-  const items = monsters.filter(m => (!filter || (m.name || '').toLowerCase().includes(filter)) && (window.showSrd !== false || !m.source));
-  list.innerHTML = '';
-  if (!items.length) { list.innerHTML = '<li class="empty">' + (monsters.length ? 'No match.' : 'No monsters saved yet.') + '</li>'; return; }
-  for (const m of items) {
-    const li = document.createElement('li');
-    if (m.id === currentId) li.className = 'active';
-    const open = document.createElement('button');
-    open.type = 'button'; open.className = 'open';
-    open.innerHTML = '<b></b> <span></span>';
-    open.querySelector('b').textContent = m.name || 'Unnamed';
-    open.querySelector('span').textContent = 'CR ' + (m.cr || '?');
-    if (m.source) { const bd = document.createElement('i'); bd.className = 'srdb'; bd.textContent = m.source; open.appendChild(bd); }
-    open.onclick = () => openMonster(m);
-    const del = document.createElement('button');
-    del.type = 'button'; del.className = 'ghost del'; del.textContent = 'Delete';
-    del.onclick = async () => {
-      if (!confirm('Delete "' + (m.name || 'Unnamed') + '" from the cloud? This cannot be undone.')) return;
-      await deleteDoc(doc(db, 'users', user.uid, 'monsters', m.id));
-      if (m.shareId) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
-      // The open monster: stop the pending auto-save, otherwise it would recreate the deleted monster
-      if (currentId === m.id) { clearTimeout(autoTimer); setCurrent(null); window.AutoSave?.markClean(); }
-      msg('Deleted.');
-    };
-    const sh = document.createElement('button');
-    sh.type = 'button'; sh.className = 'ghost del'; sh.textContent = 'Share';
-    sh.onclick = () => share(m).catch(e => alert('Sharing failed: ' + e.message));
-    li.append(open, sh, del);
-    list.appendChild(li);
-  }
-}
-
-// Loads a saved monster into the builder (auto-save runs first). Resolves true if loaded.
-async function openMonster(m) {
-  try {
-    if (await importJSONData(m.data) === false) return false;
-    setCurrent(m.id, m.name); renderList(); msg('Loaded ' + (m.name || 'monster') + '.');
-    return true;
-  } catch (e) { alert('Could not load: ' + e.message); return false; }
-}
-
 // ---- Bridge for the viewer and the menu (classic scripts) ----
 const cloudListeners = [], prepListeners = [];
 let prepList = [], prepSynced = false;
@@ -159,10 +110,23 @@ function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catc
 window.ECCloud = {
   list: () => monsters,
   loggedIn: () => !!user,
-  currentId: () => currentId,
-  onChange: fn => { cloudListeners.push(fn); },
-  open: id => { const m = monsters.find(x => x.id === id); return m ? openMonster(m) : Promise.resolve(null); },
   isFriend: () => !!user && friend,
+  // Monsters: users/{uid}/monsters/{id} – the list and saving are in monsters.js (store.js)
+  monsters: {
+    onChange: fn => { cloudListeners.push(fn); fn(monsters); },
+    synced: () => monSynced,
+    save: async e => {
+      if (!user || !friend) throw new Error('Only friends can store monsters in the cloud.');
+      await writeMonster(e.data, e.id, e.updated);
+    },
+    remove: async id => {
+      if (!user) return;
+      const m = monsters.find(x => x.id === id);
+      await deleteDoc(doc(db, 'users', user.uid, 'monsters', id));
+      if (m?.shareId) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
+    }
+  },
+  share: m => share(m),
   // Pictures for session preps: users/{uid}/images/{id} (info) + {id}~0, {id}~1 … (pieces, a doc may be max 1 MB)
   images: {
     put: async (id, rec) => {
@@ -228,95 +192,23 @@ window.ECCloud = {
     },
     remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'items', id)); }
   },
-  // Save many stat blocks (used by the import dialog)
-  saveMany: async (list, opts = {}) => {
-    if (!user || !friend) throw new Error('Only friends can store encounters.');
-    // mode: 'skip' (default) | 'replace' | 'both' – what to do when a monster with the same name exists
-    const mode = opts.mode || (opts.skipExisting ? 'skip' : 'both');
-    const have = new Map(monsters.map(m => [(m.name || '').toLowerCase(), m.id]));
-    let saved = 0, skipped = 0, replaced = 0, done = 0;
-    for (let i = 0; i < list.length; i += 10) {
-      await Promise.all(list.slice(i, i + 10).map(async data => {
-        const nm = (data.basic.name || 'Unnamed').toLowerCase(), id = have.get(nm);
-        if (id && mode === 'skip') skipped++;
-        else if (id && mode === 'replace') { await writeMonster(data, id); replaced++; }
-        else { const nid = await writeMonster(data, null); have.set(nm, nid); saved++; }
-        done++; opts.onProgress?.(done, list.length);
-      }));
-    }
-    msg('Saved ' + saved + ' new monster(s)' + (replaced ? ', replaced ' + replaced : '') + (skipped ? ', skipped ' + skipped : '') + '.');
-    return { saved, skipped, replaced };
-  }
 };
 window.dispatchEvent(new Event('ec-cloud-ready'));
 
 function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR && CR[i]) ? CR[i][0] : '?'; }
 
-// Writes a monster to the cloud (new if id is empty) and returns its id
-async function writeMonster(data, id) {
-  const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), source: data.source || '', data, updated: serverTimestamp() };
+// Writes a monster to the cloud (a new id if id is empty) and returns its id
+async function writeMonster(data, id, updated) {
+  const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), source: data.source || '', data, updated: updated || Date.now() };
   const col = collection(db, 'users', user.uid, 'monsters');
+  id = id || doc(col).id;
   const existing = monsters.find(m => m.id === id);
-  if (id) {
-    if (existing?.shareId) {
-      rec.shareId = existing.shareId;
-      await setDoc(doc(db, 'shared', existing.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
-    }
-    await setDoc(doc(col, id), rec);
-    return id;
+  if (existing?.shareId) {   // the share link always shows the latest version
+    rec.shareId = existing.shareId;
+    await setDoc(doc(db, 'shared', existing.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
   }
-  const r = await addDoc(col, rec);
-  return r.id;
-}
-
-async function save(asNew) {
-  if (!user) return;
-  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
-  const data = collectJSON();
-  const id = await writeMonster(data, asNew ? null : currentId);
-  sharedName = null;
-  setCurrent(id, data.basic.name || 'Unnamed'); renderList();
-  window.AutoSave?.markClean(data);
-  msg('Saved ' + (data.basic.name || 'Unnamed') + ' to the cloud.');
-}
-
-// ---- Auto-save for friends ----
-// Called by autosave.js right before another monster is loaded
-window.cloudAutoSave = data => {
-  if (!user || !friend) return false;
-  const id = currentId, name = data.basic.name || 'Unnamed';
-  writeMonster(data, id).then(() => msg('Auto-saved ' + name + '.')).catch(e => msg('Auto-save failed: ' + e.message));
-  return true;
-};
-// While editing: save a few seconds after the last change
-let autoTimer = null;
-function scheduleAuto() {
-  if (!window.AutoSave?.enabled() || !user || !friend) return;
-  clearTimeout(autoTimer);
-  autoTimer = setTimeout(autoSaveNow, 4000);
-}
-async function autoSaveNow() {
-  if (!window.AutoSave?.enabled() || !user || !friend) return;
-  const data = collectJSON();
-  if (!(data.basic.name || '').trim() || !window.AutoSave.isDirty(data)) return;
-  try {
-    const id = await writeMonster(data, currentId);
-    if (!currentId) setCurrent(id, data.basic.name);
-    window.AutoSave.markClean(data); renderList();
-    msg('Auto-saved ' + data.basic.name + ' at ' + hhmm() + '.');
-  } catch (e) { msg('Auto-save failed: ' + e.message); }
-}
-$('f').addEventListener('input', scheduleAuto);
-$('f').addEventListener('change', scheduleAuto);
-// Closing the tab: best effort (Firestore keeps the write queued and sends it next time)
-window.addEventListener('pagehide', () => { clearTimeout(autoTimer); autoSaveNow(); });
-// A restored draft continues the cloud monster it came from
-window.addEventListener('ec-draft-restored', e => { if (e.detail.cloudId) setCurrent(e.detail.cloudId, e.detail.name); });
-
-function clearForm() {
-  resetForm();   // also clears expertise marks
-  render(); setCurrent(null); renderList();
-  window.AutoSave?.markClean();
+  await setDoc(doc(col, id), rec);
+  return id;
 }
 
 // ---- Share links ----
@@ -342,9 +234,8 @@ async function openShared(id) {
     if (!snap.exists()) { msg('This shared monster no longer exists.'); return; }
     const m = snap.data();
     if (await importJSONData(m.data) === false) { msg('Shared monster not opened.'); history.replaceState(null, '', location.pathname); return; }
-    setCurrent(null);
     sharedName = m.name || 'monster';
-    msg('Shared monster loaded: ' + sharedName + '. Log in and click "Save to cloud" to keep it in your list.');
+    msg('Shared monster loaded: ' + sharedName + '. Change anything (or use “Duplicate”) to keep it in your list.');
   } catch (e) { msg('Could not open shared monster: ' + e.message); }
   history.replaceState(null, '', location.pathname);
 }
@@ -361,20 +252,6 @@ $('cloudLogin').onclick = async () => {
   }
 };
 $('cloudLogout').onclick = () => signOut(auth);
-$('cloudSave').onclick = () => save(false).catch(e => alert('Save failed: ' + e.message));
-$('cloudSaveNew').onclick = () => save(true).catch(e => alert('Save failed: ' + e.message));
-$('cloudNew').onclick = () => {
-  if (window.AutoSave?.enabled()) { window.AutoSave.beforeSwitch().then(ok => { if (ok) clearForm(); }); }
-  else if (confirm('Start a new monster? Unsaved changes in the form are lost.')) clearForm();
-};
-$('cloudSearch').oninput = renderList;
-$('cloudBulk').onclick = () => $('cloudBulkFile').click();
-$('cloudBulkFile').onchange = e => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) { if (!friend) { popup('Sorry, only friends can store encounters.'); return; } ECImport.handleFiles(fs, 'cloud').catch(err => alert('Import failed: ' + err.message)); } };
-window.addEventListener('ec-srd-filter', () => renderList());
-// Stop these controls from triggering the form's re-render listeners
-box.addEventListener('input', e => e.stopPropagation());
-box.addEventListener('change', e => e.stopPropagation());
-
 // ---- Daily re-login: sign out 24 h after the last Google sign-in ----
 const SESSION_MS = 24 * 60 * 60 * 1000;
 let expiredNotice = false;
@@ -402,11 +279,11 @@ onAuthStateChanged(auth, u => {
   prepList = []; prepSynced = false; notifyPreps();
   itemList = []; itemSynced = false; notifyItems();
   campList = []; campSynced = false; notifyCamps();
-  if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
+  monSynced = false;
+  if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in (top right) to keep your monsters in the cloud on every device. Until then they are saved in this browser.'); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
-  msg(sharedName && !currentId ? 'Shared monster "' + sharedName + '" is open. Click "Save to cloud" to keep it.' : '');
-  setCurrent(currentId);
+  msg('');
   if (isAdmin()) { setFriend(true); startAdmin(); }
   else {
     // Live: as soon as the owner approves, saving unlocks
@@ -438,8 +315,9 @@ onAuthStateChanged(auth, u => {
     campList = snap.docs.map(d => d.data().data).filter(Boolean);
     notifyCamps();
   }, e => console.warn('Campaigns:', e.message)));
-  unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
+  unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), { includeMetadataChanges: true }, snap => {
+    monSynced = !snap.metadata.fromCache;
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-    renderList(); notifyCloud();
+    notifyCloud();
   }, e => msg('Could not load list: ' + e.message));
 });
