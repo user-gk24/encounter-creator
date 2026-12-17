@@ -11,18 +11,21 @@
     } catch (e) { return null; }
   }
   var enabled = ls(KEY) !== '0';
+  var holdDraft = false;   // true while the "restore last draft?" bar is shown: keep that draft until Restore or Discard
   var h = function (d) { return JSON.stringify(d); };
   var emptyHash = h(collectJSON()), cleanHash = emptyHash;
 
   function isDirty(d) { var x = h(d || collectJSON()); return x !== cleanHash && x !== emptyHash; }
   function named(d) { return !!(d.basic.name || '').trim(); }
-  function markClean(d) { cleanHash = h(d || collectJSON()); ls(DKEY, null); }
+  function dropDraft() { if (!holdDraft) ls(DKEY, null); }   // the held draft stays until Restore / Discard
+  function markClean(d) { cleanHash = h(d || collectJSON()); dropDraft(); }
 
   function saveDraft() {
-    if (!enabled) return;
+    if (!enabled || holdDraft) return;
     var d = collectJSON();
     if (!isDirty(d)) return;
-    ls(DKEY, JSON.stringify({ data: d, time: Date.now(), cloudId: window.__cloudCurrentId || null }));
+    if (!lsSet(DKEY, JSON.stringify({ data: d, time: Date.now(), cloudId: window.__cloudCurrentId || null })) && typeof status === 'function')
+      status('The draft could not be kept in this browser (storage full or blocked) – export the monster to be safe.');
   }
   var timer;
   function schedule() { clearTimeout(timer); timer = setTimeout(saveDraft, 800); }
@@ -79,14 +82,14 @@
     if (!named(d)) {
       var r = await askName();
       if (r.action === 'cancel') return false;
-      if (r.action === 'discard') { ls(DKEY, null); return true; }
+      if (r.action === 'discard') { dropDraft(); return true; }
       document.getElementById('name').value = r.name;
       render();
       d = collectJSON();
     }
-    if (window.cloudAutoSave && window.cloudAutoSave(d)) { ls(DKEY, null); return true; }
+    if (window.cloudAutoSave && window.cloudAutoSave(d)) { dropDraft(); return true; }
     autoExport(d);
-    ls(DKEY, null);
+    dropDraft();
     return true;
   }
 
@@ -125,6 +128,7 @@
   var raw = ls(DKEY), draft = null;
   try { draft = raw && JSON.parse(raw); } catch (e) { draft = null; }
   if (enabled && draft && draft.data && draft.data.format === 'EncounterCreatorStatBlock') {
+    holdDraft = true;
     var bar = document.createElement('div');
     bar.className = 'draftbar';
     var when = new Date(draft.time).toLocaleString();
@@ -132,11 +136,14 @@
     bar.querySelector('b').textContent = '"' + (draft.data.basic.name || 'Unnamed') + '"';
     document.querySelector('.leftcol').prepend(bar);
     bar.querySelector('.r').onclick = function () {
+      // Something was typed meanwhile: ask before replacing it
+      if (isDirty() && !confirm('Replace what you typed in the form with the unsaved monster "' + (draft.data.basic.name || 'Unnamed') + '"?')) return;
+      holdDraft = false;
       origImport(draft.data);               // restore without auto-saving the empty form
       cleanHash = emptyHash;                 // restored work still counts as unsaved
       window.dispatchEvent(new CustomEvent('ec-draft-restored', { detail: { cloudId: draft.cloudId, name: draft.data.basic.name } }));
       bar.remove();
     };
-    bar.querySelector('.d').onclick = function () { ls(DKEY, null); bar.remove(); };
+    bar.querySelector('.d').onclick = function () { holdDraft = false; ls(DKEY, null); bar.remove(); saveDraft(); };
   }
 })();
