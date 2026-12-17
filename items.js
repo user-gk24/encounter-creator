@@ -256,6 +256,10 @@
     var st = S.status(), wh = el('span', 'pwhere ' + st[1], st[0]); wh.id = 'iWhere'; bar.appendChild(wh);
     root.appendChild(bar);
 
+    var fp = el('div', 'fpswitch'), pv = $('view-items').dataset.fp === 'preview';
+    fp.setAttribute('role', 'group'); fp.setAttribute('aria-label', 'Show');
+    var b1 = el('button', pv ? 'ghost' : 'on', 'Form'), b2 = el('button', pv ? 'on' : 'ghost', 'Preview');
+    b1.type = b2.type = 'button'; b1.dataset.v = 'form'; b2.dataset.v = 'preview'; fp.appendChild(b1); fp.appendChild(b2); root.appendChild(fp);
     var main = el('main', 'mimain'), left = el('div', 'leftcol mileft'), aside = el('aside', 'miprev');
     var sb = el('div', 'sb mi'); sb.id = 'miSb'; aside.appendChild(sb);
     main.appendChild(left); main.appendChild(aside); root.appendChild(main);

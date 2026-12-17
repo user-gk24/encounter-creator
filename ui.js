@@ -40,6 +40,9 @@
     });
     body.dataset.tab = sp ? 'split' : tab;
     $('tabHint').textContent = sp ? NAMES[L] + ' and ' + NAMES[R] + ' side by side.' : HINTS[tab];
+    // current section in the header and in the browser tab
+    var sec = sp ? NAMES[L] + ' + ' + NAMES[R] : NAMES[tab];
+    $('secName').textContent = '· ' + sec; document.title = sec + ' – Encounter Creator';
     $('splitToggle').checked = split;
     $('splitToggle').disabled = !wide.matches;
     $('splitNote').hidden = wide.matches;
@@ -48,13 +51,14 @@
     window.dispatchEvent(new Event('ec-layout'));
   }
   // Show a view. In split screen it replaces the other side (not the one it was opened from).
-  function show(t, from) {
+  // fromHistory: called by the browser's Back / Forward (don't add a new history entry)
+  function show(t, from, fromHistory) {
     if (TABS.indexOf(t) < 0) t = 'builder';
     if (split && wide.matches && t !== 'friends' && t !== L && t !== R) {
       if (from === R) setSides(t, R); else setSides(L, t);
     }
     tab = t; lsSet('ec-tab', t);
-    if (location.hash !== '#' + t) history.replaceState(null, '', location.pathname + location.search + '#' + t);
+    if (location.hash !== '#' + t) history[fromHistory ? 'replaceState' : 'pushState'](null, '', location.pathname + location.search + '#' + t);
     apply(); closeDrawer();
   }
   function visible(t) { return !panes[t].hidden; }
@@ -89,6 +93,12 @@
     else if (window.Prep) ov.appendChild(Prep.sharedView(entry, imgs || {}));
     document.body.appendChild(ov); body.classList.add('has-shared');
   };
+  // ---- Phones: switch between the form and the preview (builder, magic items) ----
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.fpswitch button'); if (!b) return;
+    var pane = b.closest('.pane'); pane.dataset.fp = b.dataset.v;
+    [].forEach.call(b.parentNode.querySelectorAll('button'), function (x) { x.className = x === b ? 'on' : 'ghost'; });
+  });
   window.UI = { show: show, tab: function () { return tab; }, visible: visible, print: print };
 
   // ---- Drawer ----
@@ -102,12 +112,14 @@
     if (!drawer.classList.contains('open')) return;
     drawer.classList.remove('open'); back.hidden = true; body.classList.remove('menu-open');
     drawer.setAttribute('aria-hidden', 'true'); menuBtn.setAttribute('aria-expanded', 'false');
+    menuBtn.focus();   // keyboard users continue where they were
   }
   menuBtn.onclick = function () { drawer.classList.contains('open') ? closeDrawer() : openDrawer(); };
   back.onclick = closeDrawer; $('drawerClose').onclick = closeDrawer;
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDrawer(); });
   [].forEach.call(document.querySelectorAll('.navitem'), function (b) { b.onclick = function () { show(b.dataset.tab); }; });
-  window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (TABS.indexOf(t) > -1 && t !== tab) show(t); });
+  // Back / Forward move between sections
+  window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (TABS.indexOf(t) > -1 && t !== tab) show(t, null, true); });
 
   // ---- Split screen ----
   $('splitToggle').onchange = function () { split = this.checked; lsSet('ec-split', split ? '1' : '0'); if (split && tab === 'friends') tab = L; apply(); };

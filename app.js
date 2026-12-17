@@ -216,6 +216,21 @@ function sbHP(data){
   else if(die&&legacy)hpv=String(Math.max(1,Math.floor(crv*die+con*crv)));
   return{value:hpv,custom:false,invalid:false,needDice:!!die&&!(n>0)&&!legacy};
 }
+// Initiative (2024): DEX modifier, + PB if proficient, + 2×PB with expertise, e.g. "+2 (12)". A typed value wins.
+function sbInit(data,pb){
+  var b=data.basic||{},v=sbVal(b.initiative).trim();if(v)return v;
+  var p=sbVal(b.initProf),m=Math.floor((sbAbil(data,'dex')-10)/2)+(p==='exp'?2*pb:p==='prof'?pb:0);
+  return(m>=0?'+':'')+m+' ('+(10+m)+')';
+}
+// Senses: "passive Perception N" is added unless the senses already mention it (10 + Perception bonus incl. expertise)
+function sbSenses(data,pb){
+  var d=data.details||{},s=sbVal(d.senses).trim();
+  if(/passive\s+perception/i.test(s))return s;
+  var kc=d.skillCustom||{},m;
+  if(sbVal(kc.Perception)!==''&&!isNaN(Number(kc.Perception)))m=Number(kc.Perception);
+  else m=Math.floor((sbAbil(data,'wis')-10)/2)+((d.skills||[]).indexOf('Perception')>-1?((d.expertise||[]).indexOf('Perception')>-1?2*pb:pb):0);
+  return(s?s+', ':'')+'passive Perception '+(10+m);
+}
 function sbOrdered(vals,opts){vals=vals||[];return opts.filter(function(o){return vals.indexOf(o)>-1}).concat(vals.filter(function(v){return opts.indexOf(v)<0}))}
 function sbPlural(t){return t==='undead'?'undead':/y$/.test(t)?t.slice(0,-1)+'ies':t+'s'}
 function sbSigned(v){v=sbVal(v).trim();return/^[+-]?\d+$/.test(v)?(Number(v)>=0?'+':'')+Number(v):v}
@@ -271,7 +286,7 @@ function statblockParts2024(data){
   if((sbVal(b.swarm)||sbVal(b.type))&&sbVal(b.subtype).trim())sub+=' ('+sbTitleCase(sbVal(b.subtype).trim())+')';
   if(sbVal(b.alignment))sub+=', '+sbTitleCase(b.alignment);
   var h='<h2>'+esc(sbVal(b.name)||'Unnamed monster')+'</h2><div class="sub">'+esc(sub)+'</div><hr>';
-  var ac=sbVal(b.ac).trim(),ini=sbVal(b.initiative).trim();
+  var ac=sbVal(b.ac).trim(),ini=sbInit(data,pb);
   if(ac||ini)h+='<p>'+(ac?'<b class="k">AC</b> '+esc(ac):'')+(ac&&ini?' &nbsp; ':'')+(ini?'<b class="k">Initiative</b> '+esc(ini):'')+'</p>';
   h+=line('HP',hp.value)+line('Speed',sbVal(b.speed))+'<hr>';
   // Ability table: score, modifier and save for every ability
@@ -285,7 +300,7 @@ function statblockParts2024(data){
   var capList=function(l){return l.map(cap)};
   var imm=joinList(capList(sbOrdered(d.immunities,DMG.concat(DMG_SPECIAL)))),cim=joinList(capList(sbOrdered(d.conditionImmunities,CONDS)));
   h+=line('Skills',skills)+line('Vulnerabilities',joinList(capList(sbOrdered(d.vulnerabilities,DMG))))+line('Resistances',joinList(capList(sbOrdered(d.resistances,DMG.concat(DMG_SPECIAL)))))
-    +line('Immunities',imm&&cim?imm+'; '+cim:imm||cim)+line('Gear',sbVal(d.gear))+line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
+    +line('Immunities',imm&&cim?imm+'; '+cim:imm||cim)+line('Gear',sbVal(d.gear))+line('Senses',sbSenses(data,pb))+line('Languages',sbVal(d.languages));
   var xl=Number(sbVal(d.xpLair))||0;
   h+='<p><b class="k">CR</b> '+c[0]+' (XP '+c[1].toLocaleString('en-US')+(xl?', or '+xl.toLocaleString('en-US')+' in lair':'')+'; PB +'+pb+')</p><hr>';
   var entries={};
@@ -352,7 +367,7 @@ function statblockParts(data){
   h+=line('Saving Throws',saves)+line('Skills',skills)
     +line('Damage Vulnerabilities',joinList(sbOrdered(d.vulnerabilities,DMG)))+line('Damage Resistances',joinList(sbOrdered(d.resistances,DMG.concat(DMG_SPECIAL))))
     +line('Damage Immunities',joinList(sbOrdered(d.immunities,DMG.concat(DMG_SPECIAL))))+line('Condition Immunities',joinList(sbOrdered(d.conditionImmunities,CONDS)))
-    +line('Gear',sbVal(d.gear))+line('Senses',sbVal(d.senses))+line('Languages',sbVal(d.languages));
+    +line('Gear',sbVal(d.gear))+line('Senses',sbSenses(data,pb))+line('Languages',sbVal(d.languages));
   var xl=Number(sbVal(d.xpLair))||0;
   h+='<p><b class="k">Challenge</b> '+c[0]+' ('+c[1].toLocaleString('en-US')+' XP'+(xl?', or '+xl.toLocaleString('en-US')+' XP in lair':'')+') &nbsp; <b class="k">Proficiency Bonus</b> +'+pb+'</p><hr>';
   var entries={};
@@ -376,9 +391,14 @@ function render(){
     $('hp').placeholder=P.hp.value?'':'Enter a number or dice like 2d6+3';
   }else{
     $('hpcustom').removeAttribute('aria-invalid');
-    $('hp').placeholder=P.hp.needDice?'Enter the number of hit dice':'Choose a hit die or enter custom HP';
+    $('hp').placeholder=P.hp.needDice?'enter the number of dice':'from hit dice or custom';
   }
   $('hp').value=P.hp.value;
+  // automatic values as placeholders; ability scores outside 1–30 are marked (the value is not changed)
+  var ini0=JSON.parse(JSON.stringify(data));ini0.basic.initiative='';$('initiative').placeholder='auto: '+sbInit(ini0,P.pb);
+  var bad=ABS.filter(function(a){var v=$(a).value.trim();if(v==='')return false;var n=Number(v);$(a).setAttribute('aria-invalid',n<1||n>30?'true':'false');return n<1||n>30});
+  ABS.forEach(function(a){if($(a).value.trim()==='')$(a).removeAttribute('aria-invalid')});
+  $('abHint').hidden=!bad.length;
   var sg=function(m){return(m>=0?'+':'')+m};
   ABS.forEach(function(a){var m=Math.floor((sbAbil(data,a)-10)/2)+((data.details.saves||[]).indexOf(a)>-1?P.pb:0);$('cs-'+a).placeholder=sg(m)});
   [].forEach.call($('customSkills').querySelectorAll('input'),function(i){var k=SKILLS.filter(function(x){return x[0]===i.dataset.skill})[0],m=Math.floor((sbAbil(data,k[1])-10)/2),sk=data.details.skills||[];m+=sk.indexOf(k[0])<0?0:(data.details.expertise||[]).indexOf(k[0])>-1?2*P.pb:P.pb;i.placeholder=sg(m)});
@@ -497,7 +517,7 @@ function collectJSON(){
   format:"EncounterCreatorStatBlock",version:2,
   basic:{
    swarm:$('swarm').value,name:$('name').value,size:$('size').value,type:$('type').value,
-   subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,
+   subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,initProf:$('initprof').value,
    ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hitdice:$('hitdice').value,hpcustom:$('hpcustom').value
   },
   abilities:{},
@@ -588,6 +608,7 @@ function importJSONData(obj){
  resetForm();   // nothing of the previous monster may stay (fields missing in the file stay empty)
  var b=obj.basic;
  ['name','size','type','subtype','initiative','ac','speed','hitdie','hitdice','hpcustom'].forEach(function(k){setVal(k,b[k])});
+ setVal('initprof',b.initProf||'');
  // saved before "number of hit dice" existed: keep the old HP until the hit dice are edited
  $('hitdice').dataset.legacy=b.hplegacy||(b.hitdice==null&&b.hitdie)?'1':'';
  setVal('align',b.alignment);
