@@ -123,7 +123,8 @@ function renderList() {
       if (!confirm('Delete "' + (m.name || 'Unnamed') + '" from the cloud? This cannot be undone.')) return;
       await deleteDoc(doc(db, 'users', user.uid, 'monsters', m.id));
       if (m.shareId) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
-      if (currentId === m.id) setCurrent(null);
+      // The open monster: stop the pending auto-save, otherwise it would recreate the deleted monster
+      if (currentId === m.id) { clearTimeout(autoTimer); setCurrent(null); window.AutoSave?.markClean(); }
       msg('Deleted.');
     };
     const sh = document.createElement('button');
@@ -302,7 +303,7 @@ async function autoSaveNow() {
     const id = await writeMonster(data, currentId);
     if (!currentId) setCurrent(id, data.basic.name);
     window.AutoSave.markClean(data); renderList();
-    msg('Auto-saved ' + data.basic.name + ' at ' + new Date().toLocaleTimeString().slice(0, 5) + '.');
+    msg('Auto-saved ' + data.basic.name + ' at ' + hhmm() + '.');
   } catch (e) { msg('Auto-save failed: ' + e.message); }
 }
 $('f').addEventListener('input', scheduleAuto);
@@ -313,10 +314,7 @@ window.addEventListener('pagehide', () => { clearTimeout(autoTimer); autoSaveNow
 window.addEventListener('ec-draft-restored', e => { if (e.detail.cloudId) setCurrent(e.detail.cloudId, e.detail.name); });
 
 function clearForm() {
-  $('f').reset();
-  SECS.forEach(s => { $('list-' + s.id).innerHTML = ''; });
-  ['vuln', 'res', 'imm', 'cimm'].forEach(id => setMultiChecks(id, []));
-  window.__ecSource = '';
+  resetForm();   // also clears expertise marks
   render(); setCurrent(null); renderList();
   window.AutoSave?.markClean();
 }
