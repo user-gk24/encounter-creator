@@ -526,7 +526,12 @@
 
   // ---- Magic items (loot) ----
   function itemNow(x) { var f = x.ref && window.MagicItems ? window.MagicItems.find(x.ref) : null; return f || x.data; }
-  function itemCard(x) { var d = el('div', 'sb mi'); d.innerHTML = window.MagicItems ? MagicItems.html(itemNow(x)) : ''; return d; }
+  // Stat block / item cards remember what they show, so they can be redrawn (2014/2024 style switch)
+  function fillCard(d) { d.innerHTML = d._kind === 'item' ? (window.MagicItems ? MagicItems.html(d._get()) : '') : statblockParts(d._get()).html; }
+  function card(kind, get) { var d = el('div', kind === 'item' ? 'sb mi' : 'sb'); d._kind = kind; d._get = get; fillCard(d); return d; }
+  function itemCard(x) { return card('item', function () { return itemNow(x); }); }
+  function monsterCard(m) { return card('monster', function () { return m.data; }); }
+  window.addEventListener('ec-style', function () { [].forEach.call($('pEditor').querySelectorAll('.sb'), function (d) { if (d._get) fillCard(d); }); });
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
   function drawLoot(b) {
     var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Magic items (loot)'));
@@ -576,7 +581,7 @@
       var c = el('input', 'pcount'); c.type = 'number'; c.min = '1'; c.value = m.count; c.setAttribute('aria-label', 'Number of ' + m.name);
       c.oninput = function () { m.count = Math.max(1, Number(c.value) || 1); schedule(); updTotal(); };
       li.appendChild(c); li.appendChild(el('span', 'x', '×'));
-      var nb = btn('', 'Show or hide the stat block', function () { var s = li.querySelector('.sb'); if (s) s.remove(); else { var d = el('div', 'sb'); d.innerHTML = statblockParts(m.data).html; li.appendChild(d); } }, 'open');
+      var nb = btn('', 'Show or hide the stat block', function () { var s = li.querySelector('.sb'); if (s) s.remove(); else li.appendChild(monsterCard(m)); }, 'open');
       nb.appendChild(el('b', '', m.name)); nb.appendChild(el('span', '', ' CR ' + crOf(m.data) + ' · ' + xpOf(m.data).toLocaleString('en-US') + ' XP' + (m.ref ? '' : ' · copy')));
       li.appendChild(nb);
       li.appendChild(btn('Edit', 'Open in the builder', function () { editMonster(m); }, 'ghost del'));
@@ -804,8 +809,7 @@
         if (ex) { ex.remove(); return; }
         var pp = prepAt(mon);
         if (mon.classList.contains('rit')) { li.appendChild(itemCard(pp.blocks[Number(mon.dataset.b)].items[Number(mon.dataset.i)])); return; }
-        var m = pp.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)], d = el('div', 'sb');
-        d.innerHTML = statblockParts(m.data).html; li.appendChild(d); return;
+        li.appendChild(monsterCard(pp.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)])); return;
       }
       // Quicklink in the text -> mark the entry in the side list
       var q = e.target.closest('.ql');
@@ -972,7 +976,7 @@
     ECCampaigns.persist(); if (pending()) persistNow();
     var data = JSON.parse(JSON.stringify(c)); delete data.updated;
     data.sessions = sessionsOf(c.id).map(function (x) { var p = JSON.parse(JSON.stringify(x.p)); delete p.updated; return p; });
-    var name = (fileSlug(c.name, 'campaign') || 'campaign') + '-campaign.json';
+    var name = fileSlug(c.name, 'campaign') + '-campaign.json';
     var ids = []; data.sessions.forEach(function (p) { allImageIds(p).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); }); });
     var dirP = getResultsDir();
     Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return [id, r]; }); })).then(function (list) {
@@ -1009,7 +1013,7 @@
     if (!cur) return;
     persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;
-    var name = (fileSlug(cur.title, 'session-prep') || 'session-prep') + '.json';
+    var name = fileSlug(cur.title, 'session-prep') + '.json';
     var ids = allImageIds(data).filter(function (v, i, a) { return a.indexOf(v) === i; });
     // the pictures go into the file, so it works anywhere
     var dirP = getResultsDir();
@@ -1019,14 +1023,24 @@
       return dirP.then(function (dir) { return saveBlob(dir, blob, name); });
     }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
   }
-  function printPrep() {
-    if (mode !== 'read') { mode = 'read'; lsSet('ec-prep-mode', 'read'); draw(); }
-    var rv = $('pRead'), was = rv ? [].map.call(rv.querySelectorAll('details'), function (d) { return d.open; }) : [];
-    if (rv) [].forEach.call(rv.querySelectorAll('details'), function (d) { d.open = true; });
-    document.body.classList.add('print-prep'); window.print();
-    if (rv) [].forEach.call(rv.querySelectorAll('details'), function (d, i) { d.open = was[i]; });
-    setTimeout(function () { document.body.classList.remove('print-prep'); }, 500);
-  }
+  function printPrep() { UI.print('prep'); }
+  // Printing (button or Ctrl+P): the read view with everything expanded; afterwards back to how it was
+  var printState = null;
+  window.addEventListener('ec-print', function (e) {
+    if (e.detail.indexOf('prep') < 0 || printState || (!cur && !campId)) return;
+    printState = { mode: mode };
+    if (mode !== 'read') { mode = 'read'; draw(); }
+    var rv = $('pRead'); if (!rv) return;
+    printState.open = [].map.call(rv.querySelectorAll('details'), function (d) { return d.open; });
+    [].forEach.call(rv.querySelectorAll('details'), function (d) { d.open = true; });
+    hydrate(rv);
+  });
+  window.addEventListener('ec-afterprint', function () {
+    var st = printState; printState = null;
+    if (!st) return;
+    if (st.mode !== mode) { mode = st.mode; draw(); return; }
+    var rv = $('pRead'); if (rv && st.open) [].forEach.call(rv.querySelectorAll('details'), function (d, i) { if (i < st.open.length) d.open = st.open[i]; });
+  });
 
   // ---- Import (called from formats.js) ----
   function importPreps(list, keepCamp) {
@@ -1094,7 +1108,7 @@
         }));
         li.appendChild(btn('Download', 'Download this version as JSON', function () {
           var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));
-          a.download = (p.title || 'session') + ' ' + new Date(v.at).toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'; a.click();
+          a.download = fileSlug(p.title, 'session') + '-' + new Date(v.at).toISOString().slice(0, 16).replace(/[T:]/g, '-') + '.json'; a.click();
         }));
         ul.appendChild(li);
       });

@@ -132,6 +132,8 @@ var SAVE_ROWS_HTML=
  +'<div class="row sv" hidden><input class="sfx" placeholder="Failure effect (optional), e.g. and the target has the Poisoned condition" aria-label="Failure effect"></div>'
  +'<div class="row sv" hidden><select class="ssu" aria-label="On success"><option value="">Success: automatic</option><option value="half">Success: Half damage</option><option value="custom">Success: custom text</option><option value="none">No Success line</option></select>'
  +'<input class="ssx" placeholder="Success text, e.g. The target is pushed 10 feet" aria-label="Success text"></div>';
+// Full stop after an entry name, unless it already ends with punctuation ("Bite." not "Bite..")
+function endDot(n){n=String(n||'');return n&&!/[.!?:]$/.test(n.trim())?'.':''}
 function sentence(x){x=x.trim();return x&&!/[.!?]$/.test(x)?x+'.':x}
 // Sub-points of an entry, e.g. "At Will: Detect Magic, Mage Hand" under Spellcasting
 function changed(el){el.dispatchEvent(new Event('change',{bubbles:true}))}
@@ -179,13 +181,20 @@ function sbHP(data){
   var b=data.basic||{},txt=CR[sbCR(data)][0];
   var crv=txt.indexOf('/')>-1?Number(txt.split('/')[0])/Number(txt.split('/')[1]):Number(txt);
   var die=Number(sbVal(b.hitdie).replace('d','')),custom=sbVal(b.hpcustom).trim(),hpv='';
+  var n=parseInt(sbVal(b.hitdice),10),con=Math.floor((sbAbil(data,'con')-10)/2),legacy=!!b.hplegacy||b.hitdice==null;
   if(custom){
     if(/^\d+$/.test(custom))hpv=String(Math.max(1,Number(custom)));
     else if(/^\d+\s*d\s*\d+\s*(?:[+-]\s*\d+)?$/i.test(custom))hpv=dmgPart(custom,0);
     return{value:hpv,custom:true,invalid:!hpv};
   }
-  if(die)hpv=String(Math.max(1,Math.floor(crv*die+Math.floor((sbAbil(data,'con')-10)/2)*crv)));
-  return{value:hpv,custom:false,invalid:false};
+  // Average of the dice plus the CON modifier per die, e.g. 10d8 with CON +1 -> 55 (10d8 + 10)
+  if(die&&n>0){
+    var tot=n*con;
+    hpv=Math.max(1,Math.floor(n*(die+1)/2+tot))+' ('+n+'d'+die+(tot?' '+(tot>0?'+':'-')+' '+Math.abs(tot):'')+')';
+  }
+  // Monsters saved before "number of hit dice" existed keep their old value until the hit dice are edited
+  else if(die&&legacy)hpv=String(Math.max(1,Math.floor(crv*die+con*crv)));
+  return{value:hpv,custom:false,invalid:false,needDice:!!die&&!(n>0)&&!legacy};
 }
 function sbOrdered(vals,opts){vals=vals||[];return opts.filter(function(o){return vals.indexOf(o)>-1}).concat(vals.filter(function(v){return opts.indexOf(v)<0}))}
 function sbPlural(t){return t==='undead'?'undead':/y$/.test(t)?t.slice(0,-1)+'ies':t+'s'}
@@ -267,7 +276,7 @@ function statblockParts2024(data){
     if(!es.length)return;
     h+='<h3>'+s.title+'</h3>';
     if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO_2024;h+='<p class="intro">'+sbText(it)+'</p>'}
-    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+endDot(x.name)+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
   });
   return{html:h,pb:pb,hp:hp,entries:entries};
 }
@@ -334,7 +343,7 @@ function statblockParts(data){
     if(!es.length)return;
     h+=(s.id==='traits'?'':'<h3>'+s.title+'</h3>');
     if(s.intro){var it=sbVal(sec.intro).trim()||LEGENDARY_INTRO;h+='<p class="intro">'+sbText(it)+'</p>'}
-    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+(x.name?'.':'')+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
+    h+=es.map(function(x){return'<p class="ent"><b>'+esc(x.name)+endDot(x.name)+'</b> '+x.html+'</p>'+x.subsHtml}).join('');
   });
   return{html:h,pb:pb,hp:hp,entries:entries};
 }
@@ -347,7 +356,7 @@ function render(){
     $('hp').placeholder=P.hp.value?'':'Enter a number or dice like 2d6+3';
   }else{
     $('hpcustom').removeAttribute('aria-invalid');
-    $('hp').placeholder='Choose a hit die or enter custom HP';
+    $('hp').placeholder=P.hp.needDice?'Enter the number of hit dice':'Choose a hit die or enter custom HP';
   }
   $('hp').value=P.hp.value;
   var sg=function(m){return(m>=0?'+':'')+m};
@@ -377,7 +386,7 @@ function render(){
         ta.placeholder='Extra text (optional), added after the save text. Type [] for the DC.';
       }
       var pv=e.querySelector('.pv'),showPv=info.isAtk||info.built;
-      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(info.name||'Action')+'.</b> '+info.html+(info.subsHtml||''):'Choose a stat or enter a custom value.'):''}
+      if(pv){pv.hidden=!showPv;pv.innerHTML=showPv?(r?'<b>'+esc(info.name||'Action')+endDot(info.name||'Action')+'</b> '+info.html+(info.subsHtml||''):'Choose a stat or enter a custom value.'):''}
     });
   });
   $('sb').innerHTML=P.html;
@@ -448,7 +457,7 @@ var stTimer;
 function status(t){var el=$('saveStatus');if(!el)return;el.textContent=t;clearTimeout(stTimer);stTimer=setTimeout(function(){showDir()},4000)}
 function showDir(h){
   var el=$('saveStatus');if(!el)return;
-  if(!FS_OK){el.textContent='Exports go to your Downloads folder (use Chrome or Edge to save into results/).';return}
+  if(!FS_OK){el.textContent='Exports go to your Downloads folder (use Chrome or Edge to save into results/).';if($('dirBtn'))$('dirBtn').hidden=true;return}
   (h?Promise.resolve(h):loadDirHandle()).then(function(d){el.textContent=d?'Saving to: '+d.name+'/':'Exports: you will be asked once to pick the results folder.'});
 }
 function changeResultsDir(){if(FS_OK)pickResultsDir().catch(function(){})}
@@ -472,7 +481,7 @@ function collectJSON(){
   basic:{
    swarm:$('swarm').value,name:$('name').value,size:$('size').value,type:$('type').value,
    subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,
-   ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value
+   ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hitdice:$('hitdice').value,hpcustom:$('hpcustom').value
   },
   abilities:{},
   details:{
@@ -494,6 +503,7 @@ function collectJSON(){
  [].forEach.call($('customSkills').querySelectorAll('input'),function(i){
   if(i.value!=='')obj.details.skillCustom[i.dataset.skill]=i.value;
  });
+ if($('hitdice').dataset.legacy==='1')obj.basic.hplegacy=true;
  obj.details.gear=$('gear').value;obj.details.xpLair=$('xplair').value;obj.details.incomplete=$('incomplete').checked;
  if(window.__ecSource)obj.source=window.__ecSource;
  SECS.forEach(function(s){
@@ -551,6 +561,7 @@ function resetForm(){
  SECS.forEach(function(s){$('list-'+s.id).innerHTML=''});
  ['vuln','res','imm','cimm'].forEach(function(id){setMultiChecks(id,[])});
  setExpertise([]);
+ $('hitdice').dataset.legacy='';
  $('customFold').open=false;
  window.__ecSource='';
 }
@@ -559,7 +570,9 @@ function importJSONData(obj){
   throw new Error('Unrecognized JSON stat block format.');
  resetForm();   // nothing of the previous monster may stay (fields missing in the file stay empty)
  var b=obj.basic;
- ['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});
+ ['name','size','type','subtype','initiative','ac','speed','hitdie','hitdice','hpcustom'].forEach(function(k){setVal(k,b[k])});
+ // saved before "number of hit dice" existed: keep the old HP until the hit dice are edited
+ $('hitdice').dataset.legacy=b.hplegacy||(b.hitdice==null&&b.hitdie)?'1':'';
  setVal('align',b.alignment);
  ABS.forEach(function(a){if(obj.abilities[a]!=null)$(a).value=obj.abilities[a]});
  if(obj.details.cr!=null&&CR[obj.details.cr])$('cr').value=obj.details.cr;
@@ -598,6 +611,7 @@ function importJSONData(obj){
 }
 $('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ECImport.handleText(String(r.result),'builder').catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
 
+['hitdie','hitdice'].forEach(function(id){$(id).addEventListener('input',function(){$('hitdice').dataset.legacy=''});$(id).addEventListener('change',function(){$('hitdice').dataset.legacy=''})});
 $('f').addEventListener('input',render);
 $('f').addEventListener('change',render);
 render();

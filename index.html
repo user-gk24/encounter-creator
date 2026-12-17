@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monster Stat Block Builder</title>
-<link rel="stylesheet" href="fonts.css?v=20261218c">
-<link rel="stylesheet" href="style.css?v=20261218c">
+<link rel="stylesheet" href="fonts.css?v=20261218d">
+<link rel="stylesheet" href="style.css?v=20261218d">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -57,6 +57,7 @@
 <label>Initiative<input id="initiative" placeholder="e.g. +4 or 15"></label>
 <label>Armor Class<input id="ac" placeholder="e.g. 15 (natural armor)"></label>
 <label>Hit die<select id="hitdie"></select></label>
+<label>Number of hit dice<input type="number" id="hitdice" min="1" step="1" placeholder="e.g. 10"></label>
 <label>Custom HP (optional)<input id="hpcustom" placeholder="e.g. 52 or 2d6+3"></label>
 <label>Hit Points (result)<input id="hp" readonly placeholder="Choose a hit die or enter custom HP"></label>
 <label>Speed<input id="speed" placeholder="e.g. 30 ft., fly 60 ft."></label>
@@ -81,8 +82,8 @@
 <label>Proficiency bonus<input id="pb" readonly></label>
 </div></fieldset>
 <div id="sections"></div>
-<div class="bar"><button type="button" id="imgBtn" onclick="downloadJpeg()">Download JPEG</button><button type="button" class="ghost" onclick="window.print()">Print</button><button type="button" class="ghost" onclick="copyText()">Copy as text</button><button type="button" class="ghost" onclick="exportJSON()">Export JSON</button><button type="button" class="ghost" onclick="importClick()">Import JSON</button><input type="file" id="jsonFile" accept=".json,application/json" hidden></div>
-<p class="savebar"><span id="saveStatus"></span> <button type="button" class="link" onclick="changeResultsDir()">Change folder</button></p>
+<div class="bar"><button type="button" id="imgBtn" onclick="downloadJpeg()">Download JPEG</button><button type="button" class="ghost" onclick="UI.print('builder')">Print</button><button type="button" class="ghost" onclick="copyText()">Copy as text</button><button type="button" class="ghost" onclick="exportJSON()">Export JSON</button><button type="button" class="ghost" onclick="importClick()">Import JSON</button><input type="file" id="jsonFile" accept=".json,application/json" hidden></div>
+<p class="savebar"><span id="saveStatus"></span> <button type="button" class="link" id="dirBtn" onclick="changeResultsDir()">Change folder</button></p>
 </form>
 </div>
 <aside id="preview"><div class="sb" id="sb"></div></aside>
@@ -143,18 +144,18 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261218c"></script>
-<script src="shared.js?v=20261218c"></script>
-<script src="store.js?v=20261218c"></script>
-<script src="app.js?v=20261218c"></script>
-<script src="autosave.js?v=20261218c"></script>
-<script src="viewer.js?v=20261218c"></script>
-<script src="images.js?v=20261218c"></script>
-<script src="campaigns.js?v=20261218c"></script>
-<script src="prep.js?v=20261218c"></script>
-<script src="items.js?v=20261218c"></script>
-<script src="ui.js?v=20261218c"></script>
-<script src="formats.js?v=20261218c"></script>
-<script type="module" src="cloud.js?v=20261218c"></script>
+<script src="vendor/html2canvas.min.js?v=20261218d"></script>
+<script src="shared.js?v=20261218d"></script>
+<script src="store.js?v=20261218d"></script>
+<script src="app.js?v=20261218d"></script>
+<script src="autosave.js?v=20261218d"></script>
+<script src="viewer.js?v=20261218d"></script>
+<script src="images.js?v=20261218d"></script>
+<script src="campaigns.js?v=20261218d"></script>
+<script src="prep.js?v=20261218d"></script>
+<script src="items.js?v=20261218d"></script>
+<script src="ui.js?v=20261218d"></script>
+<script src="formats.js?v=20261218d"></script>
+<script type="module" src="cloud.js?v=20261218d"></script>
 </body>
 </html>

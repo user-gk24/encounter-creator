@@ -228,9 +228,13 @@ body.resizing{user-select:none;cursor:nwse-resize}
 @media print{
   header.top,.drawer,.drawer-back,.divider,#view-friends{display:none!important}
   body.split{height:auto;overflow:visible;display:block}
-  body:not(.print-viewer) #view-viewer{display:none!important}
-  body.print-viewer #view-builder{display:none!important}
-  body.print-viewer #view-viewer{display:block!important}
+  body.split .ws{display:block}
+  body.split .pane{height:auto;overflow:visible}
+  body.split .pside{max-height:none}
+  /* Only the sections listed in data-print are printed (set by ui.js: the ones shown, or the one whose Print button was used) */
+  body[data-print]:not([data-print~="builder"]) #view-builder{display:none!important}
+  body:not([data-print~="viewer"]) #view-viewer{display:none!important}
+  body[data-print~="viewer"] #view-viewer{display:block!important}
   .vbar,.vtools,.vempty{display:none!important}
   .vgrid{display:block}
   .vcard{break-inside:avoid;margin-bottom:14px;width:auto!important}
@@ -396,10 +400,9 @@ label.chk input{width:auto}
 .pread .rstory p{margin:6px 0}
 .pread .rnpc{padding-left:10px;border-left:3px solid var(--sb-red)}
 @media print{
-  body:not(.print-prep) #view-prep{display:none!important}
-  body.print-prep #view-builder,body.print-prep #view-viewer{display:none!important}
-  body.print-prep #view-prep{display:block!important}
-  body.print-prep .plist,body.print-prep .pbar{display:none!important}
+  body:not([data-print~="prep"]) #view-prep{display:none!important}
+  body[data-print~="prep"] #view-prep{display:block!important}
+  .plist,.pbar{display:none!important}
   .pread{box-shadow:none}
   .pread .rdet{break-inside:avoid}
 }
@@ -540,12 +543,11 @@ main.mimain{max-width:none;margin:0;padding:0}
 .ploot .pshead{margin-bottom:4px}
 .pread .rloot{margin:10px 0 2px}
 @media print{
-  body:not(.print-items) #view-items{display:none!important}
-  body.print-items #view-builder,body.print-items #view-viewer,body.print-items #view-prep{display:none!important}
-  body.print-items #view-items{display:block!important}
-  body.print-items .plist,body.print-items .pbar,body.print-items .mileft{display:none!important}
-  body.print-items main.mimain{display:block}
-  body.print-items .sb.mi{box-shadow:none;max-width:520px}
+  body:not([data-print~="items"]) #view-items{display:none!important}
+  body[data-print~="items"] #view-items{display:block!important}
+  .mileft{display:none!important}
+  main.mimain{display:block}
+  .sb.mi{box-shadow:none;max-width:520px}
 }
 
 /* ---- Campaigns ---- */

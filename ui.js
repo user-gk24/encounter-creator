@@ -58,7 +58,27 @@
     apply(); closeDrawer();
   }
   function visible(t) { return !panes[t].hidden; }
-  window.UI = { show: show, tab: function () { return tab; }, visible: visible };
+  // ---- Printing (Ctrl+P and the Print buttons) ----
+  // Prints the sections that are shown (both in split screen), or only the one whose Print button was used.
+  var printing = null;
+  function setPrint(list) { if (list) body.setAttribute('data-print', list.join(' ')); else body.removeAttribute('data-print'); }
+  window.addEventListener('beforeprint', function () {
+    if (!printing) printing = TABS.filter(function (t) { return t !== 'friends' && !panes[t].hidden; });
+    setPrint(printing);
+    window.dispatchEvent(new CustomEvent('ec-print', { detail: printing }));
+  });
+  function afterPrint() {
+    if (!printing) return;
+    var was = printing; printing = null; setPrint(null);
+    window.dispatchEvent(new CustomEvent('ec-afterprint', { detail: was }));
+  }
+  window.addEventListener('afterprint', afterPrint);
+  function print(t) {
+    printing = [t]; setPrint(printing);
+    window.print();
+    if (!('onafterprint' in window)) setTimeout(afterPrint, 1000);
+  }
+  window.UI = { show: show, tab: function () { return tab; }, visible: visible, print: print };
 
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
@@ -121,6 +141,7 @@
     window.sbStyle = ss.value; lsSet('ec-style', ss.value);
     if (typeof render === 'function') render();
     if (window.Viewer) window.Viewer.redraw();
+    window.dispatchEvent(new Event('ec-style'));   // magic item preview, cards opened in Session Prep
   };
 
   // ---- "SRD" filter shared by the builder list and the viewer list ----

@@ -177,11 +177,7 @@
   };
   window.addEventListener('ec-srd-filter', function () { drawList(); });
   $('vClear').onclick = function () { if (items.length && confirm('Remove all stat blocks from the viewer? (Your saved monsters and files are not deleted.)')) { items = []; persist(); draw(); } };
-  $('vPrint').onclick = function () {
-    document.body.classList.add('print-viewer');
-    window.print();
-    setTimeout(function () { document.body.classList.remove('print-viewer'); }, 500);
-  };
+  $('vPrint').onclick = function () { UI.print('viewer'); };
   var cols = $('vCols');
   cols.value = lsGet(CKEY) || 'auto';
   function applyCols() { grid.dataset.cols = cols.value; lsSet(CKEY, cols.value); }

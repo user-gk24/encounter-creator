@@ -101,7 +101,7 @@
     o += paras(it.description);
     var cl = chargesLine(it); if (cl) o += '<p>' + h(cl) + '</p>';
     it.features.forEach(function (f) {
-      var lead = f.name.trim() ? '<b><i>' + h(f.name.trim().replace(/\.$/, '')) + '.</i></b> ' : '';
+      var lead = f.name.trim() ? '<b><i>' + h(f.name.trim()) + endDot(f.name) + '</i></b> ' : '';
       o += '<div class="mif">' + (f.text.trim() || lead ? paras(f.text, lead) : '') + tableHtml(f.table) + '</div>';
     });
     var rg = regainText(it); if (rg) o += '<div class="mif">' + paras(rg, '<b><i>Regaining Charges.</i></b> ') + '</div>';
@@ -113,7 +113,7 @@
     if (it.description) out.push(it.description, '');
     var cl = chargesLine(it); if (cl) out.push(cl, '');
     it.features.forEach(function (f) {
-      if (f.name || f.text) out.push((f.name ? f.name.replace(/\.$/, '') + '. ' : '') + f.text);
+      if (f.name || f.text) out.push((f.name ? f.name.trim() + endDot(f.name) + ' ' : '') + f.text);
       if (f.table) { if (f.table.title) out.push(f.table.title); f.table.rows.forEach(function (r) { out.push(r.join(' | ')); }); }
       out.push('');
     });
@@ -178,6 +178,7 @@
   var tf = $('iTypeF'); tf.appendChild(new Option('All types', '')); TYPES.forEach(function (t) { tf.appendChild(new Option(t, t)); });
   tf.value = lsGet('ec-ilist-type') || ''; tf.onchange = function () { lsSet('ec-ilist-type', tf.value); drawList(); };
   window.addEventListener('ec-srd-filter', drawList);
+  window.addEventListener('ec-style', function () { preview(); });
 
   function openItem(p, where) {
     if (pending()) persistNow();
@@ -368,7 +369,7 @@
   }
 
   // ---- Export / image / print ----
-  function fileName(it, ext) { return (fileSlug(it.name, 'magic-item') || 'magic-item') + ext; }
+  function fileName(it, ext) { return fileSlug(it.name, 'magic-item') + ext; }
   function exportItem() {
     if (!cur) return; persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;
@@ -388,7 +389,7 @@
     if (!cur) return; var t = itemText(cur);
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { msg('Copied as text.'); }, function () { prompt('Copy the text:', t); });
   }
-  function printItem() { document.body.classList.add('print-items'); window.print(); setTimeout(function () { document.body.classList.remove('print-items'); }, 500); }
+  function printItem() { UI.print('items'); }
   function toViewer(it, where) {
     if (!window.Viewer) return;
     if (pending()) persistNow();
