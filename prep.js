@@ -41,7 +41,7 @@
 
   // ---- Data ----
   function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
-  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], riddle: { solution: '', hints: [] }, story: [] }; }
+  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], items: [], riddle: { solution: '', hints: [] }, story: [] }; }
   function normalize(p) {
     p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
     p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
@@ -52,6 +52,7 @@
       b.riddle.hints = b.riddle.hints || []; b.riddle.solution = b.riddle.solution || '';
       b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; x.size = ['s', 'm', 'l', 'full'].indexOf(x.size) > -1 ? x.size : 'm'; });
       b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
+      b.items = (b.items || []).filter(function (x) { return x && x.data; });
       b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
       // Old free-text locations become entries of the location list
       if (b.location && !b.locationId) {
@@ -414,6 +415,7 @@
     if (hasMon(b.type)) box.appendChild(drawMonsters(b));
     if (hasRid(b.type)) box.appendChild(drawRiddle(b));
     if (hasStory(b.type)) box.appendChild(drawStory(b));
+    box.appendChild(drawLoot(b));
     return box;
   }
 
@@ -491,6 +493,50 @@
     if (b) addImages(b, files);
   });
 
+  // ---- Magic items (loot) ----
+  function itemNow(x) { var f = x.ref && window.MagicItems ? window.MagicItems.find(x.ref) : null; return f || x.data; }
+  function itemCard(x) { var d = el('div', 'sb mi'); d.innerHTML = window.MagicItems ? MagicItems.html(itemNow(x)) : ''; return d; }
+  function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
+  function drawLoot(b) {
+    var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Magic items (loot)'));
+    if (b.items.length) {
+      var ul = el('ul', 'pmons');
+      b.items.forEach(function (x, i) {
+        var li = el('li'), d = itemNow(x);
+        var nb = btn('', 'Show or hide the item', function () { var s = li.querySelector('.sb'); if (s) s.remove(); else li.appendChild(itemCard(x)); }, 'open');
+        nb.appendChild(el('b', '', d.name || 'Unnamed item')); nb.appendChild(el('span', '', ' ' + itemInfo(d) + (x.ref ? '' : ' · copy')));
+        li.appendChild(nb);
+        li.appendChild(btn('Edit', 'Open in Magic Items', function () { if (window.MagicItems) MagicItems.open(x.ref, x.data, 'prep'); }, 'ghost del'));
+        li.appendChild(btn('✕', 'Remove from this block', function () { b.items.splice(i, 1); changed(true); }, 'ghost del'));
+        ul.appendChild(li);
+      });
+      sec.appendChild(ul);
+    }
+    var addRow = el('div', 'paddmon');
+    var wrap = el('div', 'vpick'), s = el('input', 'pisearch'); s.placeholder = '+ Add a magic item…'; s.setAttribute('aria-label', 'Add a magic item'); s.autocomplete = 'off';
+    var pick = el('ul', 'vpicklist'); pick.hidden = true;
+    function drawPick() {
+      var f = s.value.trim().toLowerCase(); pick.innerHTML = '';
+      var list = (window.MagicItems ? MagicItems.list() : []).map(function (y) { return y.p; })
+        .filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !p.source); })
+        .sort(function (a, c) { return (a.name || '').localeCompare(c.name || ''); }).slice(0, 60);
+      if (!list.length) { pick.innerHTML = '<li class="empty">' + (f ? 'No match.' : 'No magic items yet – create some in the Magic Items tab.') + '</li>'; return; }
+      list.forEach(function (p) {
+        var li = el('li'), bb = el('button'); bb.type = 'button';
+        bb.appendChild(el('b', '', p.name || 'Unnamed item')); bb.appendChild(el('span', '', ' ' + itemInfo(p) + (p.source ? ' · ' + p.source : '')));
+        bb.onmousedown = function (e) { e.preventDefault(); };
+        bb.onclick = function () { b.items.push({ ref: p.id, name: p.name, data: JSON.parse(JSON.stringify(p)) }); s.value = ''; changed(true); };
+        li.appendChild(bb); pick.appendChild(li);
+      });
+    }
+    s.onfocus = function () { drawPick(); pick.hidden = false; };
+    s.oninput = drawPick;
+    s.onblur = function () { setTimeout(function () { pick.hidden = true; }, 150); };
+    s.onkeydown = function (e) { if (e.key === 'Enter') { var f = pick.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape') s.blur(); };
+    wrap.appendChild(s); wrap.appendChild(pick); addRow.appendChild(wrap);
+    sec.appendChild(addRow);
+    return sec;
+  }
   function drawMonsters(b) {
     var sec = el('div', 'psec'); sec.appendChild(el('div', 'pshead', 'Monsters'));
     var ul = el('ul', 'pmons');
@@ -620,6 +666,9 @@
         h += '<ul class="rmons">' + b.monsters.map(function (m, j) { t += xpOf(m.data) * m.count; return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button> <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>'; }).join('') + '</ul>';
         h += '<p class="rtot"><b class="k">Encounter</b> ' + t.toLocaleString('en-US') + ' XP total</p>';
       }
+      if (b.items.length) {
+        h += '<p class="rloot"><b class="k">Magic items</b></p><ul class="rmons">' + b.items.map(function (x, j) { var d = itemNow(x); return '<li><button type="button" class="rmon rit" data-b="' + i + '" data-i="' + j + '" title="Show item">' + esc(d.name || 'Unnamed item') + '</button> <span>' + esc(itemInfo(d)) + '</span></li>'; }).join('') + '</ul>';
+      }
       if (hasRid(b.type)) {
         var hints = b.riddle.hints.filter(function (x) { return String(x).trim(); });
         if (hints.length) h += '<details class="rdet"><summary>Hints (' + hints.length + ')</summary><ol>' + hints.map(function (x) { return '<li>' + txtL(x) + '</li>'; }).join('') + '</ol></details>';
@@ -693,6 +742,7 @@
       if (mon) {
         var li = mon.parentNode, ex = li.querySelector('.sb');
         if (ex) { ex.remove(); return; }
+        if (mon.classList.contains('rit')) { li.appendChild(itemCard(cur.blocks[Number(mon.dataset.b)].items[Number(mon.dataset.i)])); return; }
         var m = cur.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)], d = el('div', 'sb');
         d.innerHTML = statblockParts(m.data).html; li.appendChild(d); return;
       }

@@ -3,16 +3,17 @@
   var $ = function (i) { return document.getElementById(i); };
   function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-  var TABS = ['builder', 'viewer', 'prep', 'friends'], SPLIT = ['builder', 'viewer', 'prep'];
-  var NAMES = { builder: 'Builder', viewer: 'Viewer', prep: 'Session Prep', friends: 'Friends' };
+  var TABS = ['builder', 'viewer', 'prep', 'items', 'friends'], SPLIT = ['builder', 'viewer', 'prep', 'items'];
+  var NAMES = { builder: 'Builder', viewer: 'Viewer', prep: 'Session Prep', items: 'Magic Items', friends: 'Friends' };
   var HINTS = {
     builder: 'Fill in the form and the stat block updates as you type.',
     viewer: 'Show several stat blocks at once.',
     prep: 'Plan your session: scenes, encounters, riddles and people.',
+    items: 'Create magic items in the 2024 style.',
     friends: 'Approve who may save monsters.'
   };
   var body = document.body, ws = $('ws');
-  var panes = { builder: $('view-builder'), viewer: $('view-viewer'), prep: $('view-prep'), friends: $('view-friends') };
+  var panes = { builder: $('view-builder'), viewer: $('view-viewer'), prep: $('view-prep'), items: $('view-items'), friends: $('view-friends') };
   var split = lsGet('ec-split') === '1';
   // Which two views are shown side by side
   var L = SPLIT.indexOf(lsGet('ec-split-left')) > -1 ? lsGet('ec-split-left') : (lsGet('ec-swap') === '1' ? 'viewer' : 'builder');

@@ -8,13 +8,14 @@
   function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   var items = [];
   try { items = JSON.parse(lsGet(KEY)) || []; } catch (e) { items = []; }
-  items = items.filter(function (it) { return it && it.data && it.data.format === 'EncounterCreatorStatBlock'; });
+  function isItem(it) { return it.kind === 'item'; }
+  items = items.filter(function (it) { return it && it.data && (it.data.format === 'EncounterCreatorStatBlock' || (isItem(it) && it.data.format === 'EncounterCreatorMagicItem')); });
   function persist() { lsSet(KEY, JSON.stringify(items)); }
   function newKey() { return Math.random().toString(36).slice(2, 10); }
 
   function add(it) {
-    if (it.src === 'cloud') {
-      var ex = items.filter(function (x) { return x.src === 'cloud' && x.id === it.id; })[0];
+    if (it.src === 'cloud' || (isItem(it) && it.id)) {
+      var ex = items.filter(function (x) { return x.src === it.src && x.id === it.id && !!isItem(x) === !!isItem(it); })[0];
       if (ex) { flash(ex.key); return; }
     }
     it.key = newKey(); items.push(it); persist(); draw(); flash(it.key);
@@ -28,6 +29,7 @@
   function move(i, d) { var j = i + d; if (j < 0 || j >= items.length) return; var t = items[i]; items[i] = items[j]; items[j] = t; persist(); draw(); }
   function remove(i) { items.splice(i, 1); persist(); draw(); }
   function edit(it) {
+    if (isItem(it)) { if (window.MagicItems) window.MagicItems.open(it.id, it.data, 'viewer'); return; }
     var p = it.src === 'cloud' && window.ECCloud ? window.ECCloud.open(it.id) : null;
     Promise.resolve(p).then(function (r) {
       if (r === null || r === undefined) return importJSONData(it.data);   // not in the cloud list (e.g. logged out)
@@ -48,13 +50,14 @@
       var tools = document.createElement('div'); tools.className = 'vtools';
       var src = document.createElement('span'); src.className = 'vsrc'; src.textContent = it.src === 'cloud' ? 'saved' : (it.src === 'builder' ? 'snapshot' : 'file');
       src.title = it.src === 'cloud' ? 'Saved monster – updates when you save it' : 'Fixed copy';
+      if (isItem(it)) { src.textContent = it.src === 'file' ? 'item · file' : 'item'; src.title = it.src === 'file' ? 'Fixed copy' : 'Saved magic item – updates when you change it'; }
       tools.appendChild(src);
       tools.appendChild(btn('◀', 'Move left', function () { move(i, -1); }));
       tools.appendChild(btn('▶', 'Move right', function () { move(i, 1); }));
-      tools.appendChild(btn('Edit', 'Open in the builder', function () { edit(it); }));
+      tools.appendChild(btn('Edit', isItem(it) ? 'Open in Magic Items' : 'Open in the builder', function () { edit(it); }));
       tools.appendChild(btn('✕', 'Remove from viewer', function () { remove(i); }));
-      var sb = document.createElement('div'); sb.className = 'sb';
-      try { sb.innerHTML = statblockParts(it.data).html; } catch (e) { sb.textContent = 'Could not show this stat block.'; }
+      var sb = document.createElement('div'); sb.className = isItem(it) ? 'sb mi' : 'sb';
+      try { sb.innerHTML = isItem(it) ? (window.MagicItems ? MagicItems.html(it.data) : '') : statblockParts(it.data).html; } catch (e) { sb.textContent = 'Could not show this stat block.'; }
       card.appendChild(tools); card.appendChild(sb);
       // Size: drag the corner handle; double-click it to reset
       applySize(card, sb, it);
@@ -181,6 +184,17 @@
   function applyCols() { grid.dataset.cols = cols.value; lsSet(CKEY, cols.value); }
   cols.onchange = applyCols; applyCols();
 
+  // Saved magic items update live too
+  window.addEventListener('ec-items', function (e) {
+    var all = e.detail || [], changed = false;
+    items.forEach(function (it) {
+      if (!isItem(it) || it.src === 'file') return;
+      var m = all.filter(function (x) { return x.p.id === it.id; })[0];
+      if (m && JSON.stringify(m.p) !== JSON.stringify(it.data)) { it.data = JSON.parse(JSON.stringify(m.p)); it.name = m.p.name; changed = true; }
+    });
+    if (changed) { persist(); draw(); }
+  });
+  document.addEventListener('DOMContentLoaded', function () { if (items.some(isItem)) draw(); });
   function addMany(list) { list.forEach(function (it) { it.key = newKey(); items.push(it); }); persist(); draw(); }
   window.Viewer = { add: add, addMany: addMany, items: function () { return items; }, redraw: draw };
   draw();

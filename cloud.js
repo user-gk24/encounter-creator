@@ -2,7 +2,7 @@
 import { firebaseConfig, adminUid, ntfyTopic } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, writeBatch, collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const box = $('cloud');
@@ -146,6 +146,9 @@ async function openMonster(m) {
 // ---- Bridge for the viewer and the menu (classic scripts) ----
 const cloudListeners = [], prepListeners = [];
 let prepList = [], prepSynced = false;
+const itemListeners = [];
+let itemList = [], itemSynced = false;
+function notifyItems() { itemListeners.forEach(f => { try { f(itemList); } catch (e) {} }); }
 function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
 function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
 window.ECCloud = {
@@ -190,6 +193,25 @@ window.ECCloud = {
       await setDoc(doc(db, 'users', user.uid, 'preps', p.id), { title: p.title || '', date: p.date || '', updated: p.updated || Date.now(), data });
     },
     remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'preps', id)); }
+  },
+  // Magic items: users/{uid}/items/{itemId}
+  items: {
+    onChange: fn => { itemListeners.push(fn); fn(itemList); },
+    synced: () => itemSynced,
+    save: async it => {
+      if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
+      await setDoc(doc(db, 'users', user.uid, 'items', it.id), { name: it.name || '', updated: it.updated || Date.now(), data: JSON.parse(JSON.stringify(it)) });
+    },
+    saveMany: async (list, onProgress) => {
+      if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
+      for (let i = 0; i < list.length; i += 400) {
+        const b = writeBatch(db);
+        list.slice(i, i + 400).forEach(it => b.set(doc(db, 'users', user.uid, 'items', it.id), { name: it.name || '', updated: it.updated || Date.now(), data: JSON.parse(JSON.stringify(it)) }));
+        await b.commit();
+        if (onProgress) onProgress(Math.min(list.length, i + 400), list.length);
+      }
+    },
+    remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'items', id)); }
   },
   // Save many stat blocks (used by the import dialog)
   saveMany: async (list, opts = {}) => {
@@ -381,6 +403,7 @@ onAuthStateChanged(auth, u => {
   if ($('navReq')) $('navReq').textContent = '';
   monsters = []; notifyCloud();
   prepList = []; prepSynced = false; notifyPreps();
+  itemList = []; itemSynced = false; notifyItems();
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in to see your monsters on every device.'); renderList(); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
@@ -403,6 +426,11 @@ onAuthStateChanged(auth, u => {
     prepList = snap.docs.map(d => d.data().data).filter(Boolean).sort((a, b) => (b.updated || 0) - (a.updated || 0));
     notifyPreps();
   }, e => console.warn('Session preps:', e.message)));
+  extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'items'), { includeMetadataChanges: true }, snap => {
+    itemSynced = !snap.metadata.fromCache;
+    itemList = snap.docs.map(d => d.data().data).filter(Boolean);
+    notifyItems();
+  }, e => console.warn('Magic items:', e.message)));
   unsub = onSnapshot(query(collection(db, 'users', u.uid, 'monsters'), orderBy('name')), snap => {
     monsters = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderList(); notifyCloud();

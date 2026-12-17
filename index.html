@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monster Stat Block Builder</title>
-<link rel="stylesheet" href="fonts.css?v=20261205m">
-<link rel="stylesheet" href="style.css?v=20261205m">
+<link rel="stylesheet" href="fonts.css?v=20261217a">
+<link rel="stylesheet" href="style.css?v=20261217a">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -16,11 +16,12 @@
 <button type="button" class="navitem" data-tab="builder">Builder</button>
 <button type="button" class="navitem" data-tab="viewer">Viewer</button>
 <button type="button" class="navitem" data-tab="prep">Session Prep</button>
+<button type="button" class="navitem" data-tab="items">Magic Items</button>
 <button type="button" class="navitem admin-only" data-tab="friends">Friends <span id="navReq" class="navbadge"></span></button>
 <div class="dsec">Layout</div>
 <label class="navsw"><input type="checkbox" id="splitToggle"> Split screen</label>
-<div class="splitsel"><label class="navsel">Left<select id="splitLeft"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option></select></label>
-<label class="navsel">Right<select id="splitRight"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option></select></label></div>
+<div class="splitsel"><label class="navsel">Left<select id="splitLeft"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option><option value="items">Magic Items</option></select></label>
+<label class="navsel">Right<select id="splitRight"><option value="builder">Builder</option><option value="viewer">Viewer</option><option value="prep">Session Prep</option><option value="items">Magic Items</option></select></label></div>
 <div id="splitNote" class="dnote" hidden>Split screen needs a wider window.</div>
 <div class="dsec">Settings</div>
 <label class="navsel">Stat block style<select id="styleSel"><option value="2024">2024 (Monster Manual 2024 / SRD 5.2)</option><option value="2014">2014 (classic)</option></select></label>
@@ -118,6 +119,17 @@
 <div id="pEditor"></div>
 </div>
 </section>
+<section id="view-items" class="pane" aria-label="Magic items" hidden>
+<div class="prep items">
+<section class="cloud plist" aria-label="Magic items">
+<div class="crow"><b>Magic items</b><span class="lright"><label class="srdf" title="Show items imported from the SRD"><input type="checkbox" class="showSrd"> SRD</label><button type="button" class="link" id="iListToggle" aria-controls="iListWrap">Hide list ▴</button></span></div>
+<div class="crow"><button type="button" id="iNew">New magic item</button><button type="button" class="ghost" id="iImport">Import JSON…</button><input type="file" id="iFiles" accept=".json,application/json" multiple hidden></div>
+<div id="iListWrap"><div class="isrow"><input id="iSearch" placeholder="Search magic items..." aria-label="Search magic items" autocomplete="off"><select id="iTypeF" aria-label="Filter by type"></select></div><ul id="iList"></ul></div>
+<div id="iMsg" class="cmsg"></div>
+</section>
+<div id="iEditor"></div>
+</div>
+</section>
 <section id="view-friends" class="pane" aria-label="Friends" hidden>
 <div class="friends">
 <h2>Friends</h2>
@@ -129,14 +141,15 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261205m"></script>
-<script src="app.js?v=20261205m"></script>
-<script src="autosave.js?v=20261205m"></script>
-<script src="viewer.js?v=20261205m"></script>
-<script src="images.js?v=20261205m"></script>
-<script src="prep.js?v=20261205m"></script>
-<script src="ui.js?v=20261205m"></script>
-<script src="formats.js?v=20261205m"></script>
-<script type="module" src="cloud.js?v=20261205m"></script>
+<script src="vendor/html2canvas.min.js?v=20261217a"></script>
+<script src="app.js?v=20261217a"></script>
+<script src="autosave.js?v=20261217a"></script>
+<script src="viewer.js?v=20261217a"></script>
+<script src="images.js?v=20261217a"></script>
+<script src="prep.js?v=20261217a"></script>
+<script src="items.js?v=20261217a"></script>
+<script src="ui.js?v=20261217a"></script>
+<script src="formats.js?v=20261217a"></script>
+<script type="module" src="cloud.js?v=20261217a"></script>
 </body>
 </html>
