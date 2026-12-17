@@ -87,15 +87,28 @@ function joinList(a){return a.join(a.some(function(x){return x.indexOf(',')>-1})
 function addEntry(sec,n,t){
   var box=$('list-'+sec.id),e=document.createElement('div');e.className='entry';
   var calc=sec.id!=='traits';
-  e.innerHTML='<div class="top"><input class="en" placeholder="'+sec.ph+'" value="'+esc(n||'')+'" aria-label="'+sec.ph+'">'+(calc?'<input class="eu" list="usageList" placeholder="Usage, e.g. Recharge 5–6" aria-label="Usage (recharge, per day)" title="Shown after the name, e.g. Lightning Breath (Recharge 5–6)">':'')+'<button type="button" class="ghost rm" aria-label="Remove">Remove</button></div>'
-   +(calc?'<div class="row"><select class="ek" aria-label="Kind"><option value="">Kind...</option><option value="ability">Ability</option><option value="attack">Attack</option><option value="save">Save</option></select>'
+  e.innerHTML='<div class="top"><input class="en" placeholder="'+sec.ph+'" value="'+esc(n||'')+'" aria-label="'+sec.ph+'">'
+   +(calc?'<input class="eu" list="usageList" placeholder="Usage, e.g. Recharge 5–6" aria-label="Usage (recharge, per day)"'
+     +' title="Shown after the name, e.g. Lightning Breath (Recharge 5–6)">':'')
+   +'<button type="button" class="ghost rm" aria-label="Remove">Remove</button></div>'
+   +(calc?'<div class="row"><select class="ek" aria-label="Kind"><option value="">Kind...</option>'
+   +'<option value="ability">Ability</option><option value="attack">Attack</option><option value="save">Save</option></select>'
    +'<select class="es" aria-label="Stat used"><option value="">Stat...</option>'+ABS.map(function(a){return'<option value="'+a+'">'+a.toUpperCase()+'</option>'}).join('')+'</select><span class="calc"></span></div>'
-   +'<div class="row adj"><input class="eb" type="number" step="1" placeholder="Bonus, e.g. 1 (item, aura)" aria-label="Extra bonus added to the DC or attack bonus" title="Added to the calculated value (magic items, auras ...)">'
-   +'<input class="eo" placeholder="Custom value (replaces calc)" aria-label="Custom DC or attack bonus" title="Fixed DC or attack bonus, e.g. 17 or +8. Leave blank to calculate."></div>'
-   +'<div class="row atk" hidden><select class="ea" aria-label="Attack type"><option value="melee-weapon">Melee weapon</option><option value="ranged-weapon">Ranged weapon</option><option value="melee-spell">Melee spell (magical)</option><option value="ranged-spell">Ranged spell (magical)</option></select>'
+   +'<div class="row adj"><input class="eb" type="number" step="1" placeholder="Bonus, e.g. 1 (item, aura)"'
+   +' aria-label="Extra bonus added to the DC or attack bonus" title="Added to the calculated value (magic items, auras ...)">'
+   +'<input class="eo" placeholder="Custom value (replaces calc)" aria-label="Custom DC or attack bonus"'
+   +' title="Fixed DC or attack bonus, e.g. 17 or +8. Leave blank to calculate."></div>'
+   +'<div class="row atk" hidden><select class="ea" aria-label="Attack type">'
+   +'<option value="melee-weapon">Melee weapon</option><option value="ranged-weapon">Ranged weapon</option>'
+   +'<option value="melee-spell">Melee spell (magical)</option><option value="ranged-spell">Ranged spell (magical)</option></select>'
    +'<input class="er" placeholder="Range, e.g. 5 ft. or 80/320 ft." aria-label="Range"></div>'
-   +'<div class="row atk" hidden><input class="ed" placeholder="Damage dice, e.g. 1d10" aria-label="Damage dice"><select class="edt" aria-label="Damage type"><option value="">Damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
-   +'<div class="row atk" hidden><input class="ed2" placeholder="Extra damage dice (optional), e.g. 4d6" aria-label="Extra damage dice"><select class="edt2" aria-label="Extra damage type"><option value="">Extra damage type...</option>'+DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'+SAVE_ROWS_HTML+'<div class="pv" hidden></div>':'')
+   +'<div class="row atk" hidden><input class="ed" placeholder="Damage dice, e.g. 1d10" aria-label="Damage dice">'
+   +'<select class="edt" aria-label="Damage type"><option value="">Damage type...</option>'
+   +DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
+   +'<div class="row atk" hidden><input class="ed2" placeholder="Extra damage dice (optional), e.g. 4d6" aria-label="Extra damage dice">'
+   +'<select class="edt2" aria-label="Extra damage type"><option value="">Extra damage type...</option>'
+   +DMG.map(function(d){return'<option>'+d+'</option>'}).join('')+'</select></div>'
+   +SAVE_ROWS_HTML+'<div class="pv" hidden></div>':'')
    +'<textarea class="et" placeholder="Description'+(calc?' (type [] to insert the DC or attack bonus)':'')+'" aria-label="Description">'+esc(t||'')+'</textarea>';
   e.insertAdjacentHTML('beforeend','<div class="subs-ed"></div><button type="button" class="ghost addsub">+ Sub-point</button>');
   e.querySelector('.addsub').onclick=function(){var r=addSub(e);r.querySelector('.sn').focus();changed(e)};
@@ -455,16 +468,61 @@ var SAVE_FIELDS={ability:'.sa',target:'.stg',shape:'.ssh',size:'.ss1',size2:'.ss
 function saveData(e){var o={};for(var k in SAVE_FIELDS)o[k]=e.querySelector(SAVE_FIELDS[k]).value;return o}
 function loadSave(e,o){if(!o)return;for(var k in SAVE_FIELDS)if(o[k]!=null)e.querySelector(SAVE_FIELDS[k]).value=o[k]}
 function collectJSON(){
- var obj={format:"EncounterCreatorStatBlock",version:2,basic:{swarm:$('swarm').value,name:$('name').value,size:$('size').value,type:$('type').value,subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value},abilities:{},details:{saves:[],skills:[],vulnerabilities:multiValue('vuln'),resistances:multiValue('res'),immunities:multiValue('imm'),conditionImmunities:multiValue('cimm'),senses:$('senses').value,languages:$('langs').value,cr:$('cr').value},sections:{}};
+ var obj={
+  format:"EncounterCreatorStatBlock",version:2,
+  basic:{
+   swarm:$('swarm').value,name:$('name').value,size:$('size').value,type:$('type').value,
+   subtype:$('subtype').value,alignment:$('align').value,initiative:$('initiative').value,
+   ac:$('ac').value,speed:$('speed').value,hitdie:$('hitdie').value,hpcustom:$('hpcustom').value
+  },
+  abilities:{},
+  details:{
+   saves:[],skills:[],
+   vulnerabilities:multiValue('vuln'),resistances:multiValue('res'),
+   immunities:multiValue('imm'),conditionImmunities:multiValue('cimm'),
+   senses:$('senses').value,languages:$('langs').value,cr:$('cr').value
+  },
+  sections:{}
+ };
  ABS.forEach(function(a){obj.abilities[a]=$(a).value});
  obj.details.saves=[].slice.call($('saves').querySelectorAll('input:checked')).map(function(x){return x.value});
  obj.details.skills=[].slice.call($('skills').querySelectorAll('input:checked')).map(function(x){return x.value});
- obj.details.expertise=[].slice.call($('skills').querySelectorAll('input:checked')).filter(function(x){return x.dataset.exp==='1'}).map(function(x){return x.value});
- obj.details.saveCustom={};ABS.forEach(function(a){var v=$('cs-'+a).value;if(v!=='')obj.details.saveCustom[a]=v});
- obj.details.skillCustom={};[].forEach.call($('customSkills').querySelectorAll('input'),function(i){if(i.value!=='')obj.details.skillCustom[i.dataset.skill]=i.value});
+ obj.details.expertise=[].slice.call($('skills').querySelectorAll('input:checked'))
+  .filter(function(x){return x.dataset.exp==='1'}).map(function(x){return x.value});
+ obj.details.saveCustom={};
+ ABS.forEach(function(a){var v=$('cs-'+a).value;if(v!=='')obj.details.saveCustom[a]=v});
+ obj.details.skillCustom={};
+ [].forEach.call($('customSkills').querySelectorAll('input'),function(i){
+  if(i.value!=='')obj.details.skillCustom[i.dataset.skill]=i.value;
+ });
  obj.details.gear=$('gear').value;obj.details.xpLair=$('xplair').value;obj.details.incomplete=$('incomplete').checked;
  if(window.__ecSource)obj.source=window.__ecSource;
- SECS.forEach(function(s){obj.sections[s.id]={intro:s.intro?$('intro-'+s.id).value:null,entries:[].slice.call($('list-'+s.id).children).map(function(e){return {name:e.querySelector('.en').value,kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,stat:e.querySelector('.es')?e.querySelector('.es').value:null,attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,range:e.querySelector('.er')?e.querySelector('.er').value:null,damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,usage:e.querySelector('.eu')?e.querySelector('.eu').value:null,save:e.querySelector('.sa')?saveData(e):null,custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,description:e.querySelector('.et').value,subs:[].map.call(e.querySelectorAll('.sub'),function(u){return{name:u.querySelector('.sn').value,description:u.querySelector('.sd').value}})};})}});
+ SECS.forEach(function(s){
+  obj.sections[s.id]={
+   intro:s.intro?$('intro-'+s.id).value:null,
+   entries:[].slice.call($('list-'+s.id).children).map(function(e){
+    return {
+     name:e.querySelector('.en').value,
+     kind:e.querySelector('.ek')?e.querySelector('.ek').value:null,
+     stat:e.querySelector('.es')?e.querySelector('.es').value:null,
+     attackType:e.querySelector('.ea')?e.querySelector('.ea').value:null,
+     range:e.querySelector('.er')?e.querySelector('.er').value:null,
+     damage:e.querySelector('.ed')?e.querySelector('.ed').value:null,
+     damageType:e.querySelector('.edt')?e.querySelector('.edt').value:null,
+     extraDamage:e.querySelector('.ed2')?e.querySelector('.ed2').value:null,
+     extraDamageType:e.querySelector('.edt2')?e.querySelector('.edt2').value:null,
+     bonus:e.querySelector('.eb')?e.querySelector('.eb').value:null,
+     usage:e.querySelector('.eu')?e.querySelector('.eu').value:null,
+     save:e.querySelector('.sa')?saveData(e):null,
+     custom:e.querySelector('.eo')?e.querySelector('.eo').value:null,
+     description:e.querySelector('.et').value,
+     subs:[].map.call(e.querySelectorAll('.sub'),function(u){
+      return{name:u.querySelector('.sn').value,description:u.querySelector('.sd').value};
+     })
+    };
+   })
+  };
+ });
  return obj;
 }
 function exportJSON(){
@@ -473,11 +531,27 @@ function exportJSON(){
   .catch(function(e){if(e&&e.name!=='AbortError')alert('Export failed: '+e.message)});
 }
 function setChecks(id,values){$(id).querySelectorAll('input[type=checkbox]').forEach(function(i){i.checked=values.indexOf(i.value)>=0});}
-function setMultiChecks(id,values){[].forEach.call($(id).querySelectorAll('label.custom'),function(l){l.remove()});var known=[].map.call($(id).querySelectorAll('input[type=checkbox]'),function(i){return i.value});values.forEach(function(v){if(known.indexOf(v)<0)addCustomOption(id,v,true)});setChecks(id,values);var sum=$(id).querySelector('summary');sum.textContent=values.length?values.join(', '):'None';sum.className=values.length?'':'empty';}
-function setVal(id,v){var el=$(id);if(!el||v==null)return;v=String(v);if(el.tagName==='SELECT'){var o=[].filter.call(el.options,function(o){return(o.value||o.textContent).toLowerCase()===v.toLowerCase()})[0];el.value=o?(o.value||o.textContent):'';}else el.value=v;}
+function setMultiChecks(id,values){
+  [].forEach.call($(id).querySelectorAll('label.custom'),function(l){l.remove()});
+  var known=[].map.call($(id).querySelectorAll('input[type=checkbox]'),function(i){return i.value});
+  values.forEach(function(v){if(known.indexOf(v)<0)addCustomOption(id,v,true)});
+  setChecks(id,values);
+  var sum=$(id).querySelector('summary');
+  sum.textContent=values.length?values.join(', '):'None';sum.className=values.length?'':'empty';
+}
+function setVal(id,v){
+  var el=$(id);if(!el||v==null)return;v=String(v);
+  if(el.tagName==='SELECT'){
+    var o=[].filter.call(el.options,function(o){return(o.value||o.textContent).toLowerCase()===v.toLowerCase()})[0];
+    el.value=o?(o.value||o.textContent):'';
+  }else el.value=v;
+}
 function importJSONData(obj){
- if(!obj||obj.format!=="EncounterCreatorStatBlock"||!obj.basic||!obj.abilities||!obj.details||!obj.sections)throw new Error('Unrecognized JSON stat block format.');
- var b=obj.basic;['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});setVal('align',b.alignment);
+ if(!obj||obj.format!=="EncounterCreatorStatBlock"||!obj.basic||!obj.abilities||!obj.details||!obj.sections)
+  throw new Error('Unrecognized JSON stat block format.');
+ var b=obj.basic;
+ ['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});
+ setVal('align',b.alignment);
  ABS.forEach(function(a){if(obj.abilities[a]!=null)$(a).value=obj.abilities[a]});
  if(obj.details.cr!=null&&CR[obj.details.cr])$('cr').value=obj.details.cr;
  setChecks('saves',obj.details.saves||[]);setChecks('skills',obj.details.skills||[]);setExpertise(obj.details.expertise||[]);
@@ -485,11 +559,33 @@ function importJSONData(obj){
  ABS.forEach(function(a){$('cs-'+a).value=sc[a]!=null?sc[a]:''});
  [].forEach.call($('customSkills').querySelectorAll('input'),function(i){i.value=kc[i.dataset.skill]!=null?kc[i.dataset.skill]:''});
  $('customFold').open=Object.keys(sc).length>0||Object.keys(kc).length>0;
- setVal('swarm',b.swarm||'');$('gear').value=obj.details.gear||'';$('xplair').value=obj.details.xpLair||'';$('incomplete').checked=!!obj.details.incomplete;
+ setVal('swarm',b.swarm||'');$('gear').value=obj.details.gear||'';$('xplair').value=obj.details.xpLair||'';
+ $('incomplete').checked=!!obj.details.incomplete;
  window.__ecSource=obj.source||'';
- setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
- if(obj.details.senses!=null)$('senses').value=obj.details.senses;if(obj.details.languages!=null)$('langs').value=obj.details.languages;
- SECS.forEach(function(s){var data=obj.sections[s.id]||{entries:[]};$('list-'+s.id).innerHTML='';if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;(data.entries||[]).forEach(function(x){addEntry(s,x.name,x.description);var e=$('list-'+s.id).lastChild;if(e.querySelector('.ek')){e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';e.querySelector('.eu').value=x.usage||'';loadSave(e,x.save);}(x.subs||[]).forEach(function(u){addSub(e,u.name,u.description)});});});render();
+ setMultiChecks('vuln',obj.details.vulnerabilities||[]);setMultiChecks('res',obj.details.resistances||[]);
+ setMultiChecks('imm',obj.details.immunities||[]);setMultiChecks('cimm',obj.details.conditionImmunities||[]);
+ if(obj.details.senses!=null)$('senses').value=obj.details.senses;
+ if(obj.details.languages!=null)$('langs').value=obj.details.languages;
+ SECS.forEach(function(s){
+  var data=obj.sections[s.id]||{entries:[]};
+  $('list-'+s.id).innerHTML='';
+  if(s.intro&&data.intro!=null)$('intro-'+s.id).value=data.intro;
+  (data.entries||[]).forEach(function(x){
+   addEntry(s,x.name,x.description);
+   var e=$('list-'+s.id).lastChild;
+   if(e.querySelector('.ek')){
+    e.querySelector('.ek').value=x.kind||'';e.querySelector('.es').value=x.stat||'';
+    e.querySelector('.ea').value=x.attackType||'melee-weapon';e.querySelector('.er').value=x.range||'';
+    e.querySelector('.ed').value=x.damage||'';e.querySelector('.edt').value=x.damageType||'';
+    e.querySelector('.ed2').value=x.extraDamage||'';e.querySelector('.edt2').value=x.extraDamageType||'';
+    e.querySelector('.eb').value=x.bonus==null?'':x.bonus;e.querySelector('.eo').value=x.custom||'';
+    e.querySelector('.eu').value=x.usage||'';
+    loadSave(e,x.save);
+   }
+   (x.subs||[]).forEach(function(u){addSub(e,u.name,u.description)});
+  });
+ });
+ render();
 }
 $('jsonFile').addEventListener('change',function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){ECImport.handleText(String(r.result),'builder').catch(function(e){alert('Import failed: '+e.message)})};r.readAsText(f);ev.target.value='';});
 
