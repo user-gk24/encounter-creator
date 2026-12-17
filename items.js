@@ -16,12 +16,20 @@
   var NOUN = { 'Armor': 'armor', 'Potion': 'potion', 'Ring': 'ring', 'Rod': 'rod', 'Scroll': 'scroll', 'Staff': 'staff', 'Wand': 'wand', 'Weapon': 'weapon', 'Wondrous Item': 'item' };
   var DETAILS = {
     'Armor': ['Any Light, Medium, or Heavy', 'Any Medium or Heavy', 'Any Medium or Heavy, Except Hide Armor', 'Shield', 'Plate Armor', 'Chain Mail', 'Leather Armor', 'Studded Leather Armor'],
-    'Weapon': ['Any Simple or Martial', 'Any Melee Weapon', 'Any Ranged Weapon', 'Any Sword', 'Any Ammunition', 'Longsword', 'Shortsword', 'Greatsword', 'Rapier', 'Scimitar', 'Dagger', 'Mace', 'Warhammer', 'Battleaxe', 'Greataxe', 'Quarterstaff', 'Longbow', 'Shortbow', 'Light Crossbow', 'Heavy Crossbow', 'Trident', 'Javelin', 'Spear']
+    'Weapon': ['Any Simple or Martial', 'Any Melee Weapon', 'Any Ranged Weapon', 'Any Sword', 'Any Ammunition',
+      'Longsword', 'Shortsword', 'Greatsword', 'Rapier', 'Scimitar', 'Dagger', 'Mace', 'Warhammer', 'Battleaxe', 'Greataxe',
+      'Quarterstaff', 'Longbow', 'Shortbow', 'Light Crossbow', 'Heavy Crossbow', 'Trident', 'Javelin', 'Spear']
   };
 
   // ---- Data ----
   function newCharges() { return { on: false, count: '', showCount: true, regain: '', when: 'daily at dawn', last: false, lastText: '', noun: '', custom: '' }; }
-  function newItem() { return { format: 'EncounterCreatorMagicItem', version: 1, id: newId(), name: '', type: 'Wondrous Item', subtype: '', rarity: 'Uncommon', rarityText: '', attune: false, attuneReq: '', description: '', features: [], charges: newCharges(), source: '', updated: Date.now() }; }
+  function newItem() {
+    return {
+      format: 'EncounterCreatorMagicItem', version: 1, id: newId(), name: '', type: 'Wondrous Item', subtype: '',
+      rarity: 'Uncommon', rarityText: '', attune: false, attuneReq: '', description: '', features: [],
+      charges: newCharges(), source: '', updated: Date.now()
+    };
+  }
   function normalize(it) {
     var d = newItem();
     it.format = 'EncounterCreatorMagicItem'; it.version = it.version || 1; it.id = it.id || newId();
@@ -31,7 +39,16 @@
     it.attune = !!it.attune;
     it.features = (it.features || []).map(function (f) {
       f = f || {}; var t = f.table && Array.isArray(f.table.rows) ? f.table : null;
-      if (t) { var cols = Math.max(1, t.rows.reduce(function (m, r) { return Math.max(m, (r || []).length); }, 0)); t.rows = t.rows.map(function (r) { r = (r || []).map(function (c) { return String(c == null ? '' : c); }); while (r.length < cols) r.push(''); return r; }); if (!t.rows.length) t.rows = [['']]; t.title = String(t.title || ''); }
+      if (t) {
+        var cols = Math.max(1, t.rows.reduce(function (m, r) { return Math.max(m, (r || []).length); }, 0));
+        t.rows = t.rows.map(function (r) {
+          r = (r || []).map(function (c) { return String(c == null ? '' : c); });
+          while (r.length < cols) r.push('');
+          return r;
+        });
+        if (!t.rows.length) t.rows = [['']];
+        t.title = String(t.title || '');
+      }
       return { name: String(f.name || ''), text: String(f.text || ''), table: t };
     });
     var c = it.charges || {}, dc = newCharges();
@@ -256,7 +273,12 @@
     return input;
   }
   function select(opts, val, fn) { var s = el('select'); opts.forEach(function (o) { s.appendChild(new Option(o[1], o[0])); }); s.value = val; s.onchange = function () { fn(s.value); }; return s; }
-  function check(label, val, fn, cls) { var l = el('label', 'chk' + (cls ? ' ' + cls : '')), c = el('input'); c.type = 'checkbox'; c.checked = !!val; c.onchange = function () { fn(c.checked); }; l.appendChild(c); l.appendChild(document.createTextNode(' ' + label)); return l; }
+  function check(label, val, fn, cls) {
+    var l = el('label', 'chk' + (cls ? ' ' + cls : '')), c = el('input');
+    c.type = 'checkbox'; c.checked = !!val; c.onchange = function () { fn(c.checked); };
+    l.appendChild(c); l.appendChild(document.createTextNode(' ' + label));
+    return l;
+  }
   function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; changed(true); }
 
   function draw() {
@@ -269,7 +291,11 @@
     bar.appendChild(btn('Copy as text', 'Copy the item as plain text', copyItem));
     bar.appendChild(btn('Print', 'Print the item card', printItem));
     bar.appendChild(btn('Add to viewer', 'Show this item in the viewer', function () { toViewer(cur, curWhere); }));
-    bar.appendChild(btn('Duplicate', 'Make a copy of this item', function () { var c = normalize(JSON.parse(JSON.stringify(cur))); c.id = newId(); c.name = (c.name || 'Unnamed item') + ' (copy)'; c.source = ''; startNew(c); msg('Copy created.'); }));
+    bar.appendChild(btn('Duplicate', 'Make a copy of this item', function () {
+      var c = normalize(JSON.parse(JSON.stringify(cur)));
+      c.id = newId(); c.name = (c.name || 'Unnamed item') + ' (copy)'; c.source = '';
+      startNew(c); msg('Copy created.');
+    }));
     var wh = el('span', 'pwhere ' + stat[1], stat[0] || idleStatus()); wh.id = 'iWhere'; bar.appendChild(wh);
     root.appendChild(bar);
 
@@ -355,7 +381,11 @@
     var cols = t.rows[0].length, tb = el('table', 'mitgrid');
     // column remove buttons
     var cr = el('tr'); cr.appendChild(el('td'));
-    for (var c = 0; c < cols; c++) (function (c) { var td = el('td'); if (cols > 1) td.appendChild(btn('✕', 'Remove column ' + (c + 1), function () { t.rows.forEach(function (r) { r.splice(c, 1); }); changed(true); }, 'ghost mitx')); cr.appendChild(td); })(c);
+    for (var c = 0; c < cols; c++) (function (c) {
+      var td = el('td');
+      if (cols > 1) td.appendChild(btn('✕', 'Remove column ' + (c + 1), function () { t.rows.forEach(function (r) { r.splice(c, 1); }); changed(true); }, 'ghost mitx'));
+      cr.appendChild(td);
+    })(c);
     tb.appendChild(cr);
     t.rows.forEach(function (r, ri) {
       var tr = el('tr', ri === 0 ? 'mithead' : '');

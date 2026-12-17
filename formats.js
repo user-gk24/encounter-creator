@@ -44,7 +44,10 @@
     // Spell lists ("At Will: … 2/Day Each: …") become sub-points
     var sp = splitSpells(name, desc), subs = sp.subs; desc = sp.desc;
     if (!calc) return { name: name, kind: null, stat: null, attackType: null, range: null, damage: null, damageType: null, extraDamage: null, extraDamageType: null, description: desc, subs: subs };
-    return { name: name, kind: '', stat: '', attackType: 'melee-weapon', range: '', damage: '', damageType: '', extraDamage: '', extraDamageType: '', bonus: '', usage: usage, save: null, custom: '', description: desc, subs: subs };
+    return {
+      name: name, kind: '', stat: '', attackType: 'melee-weapon', range: '', damage: '', damageType: '',
+      extraDamage: '', extraDamageType: '', bonus: '', usage: usage, save: null, custom: '', description: desc, subs: subs
+    };
   }
   function fromSRD(m, notes) {
     var note = function (t) { notes.push({ name: m.name, msg: t }); };
@@ -136,7 +139,14 @@
   function parseText(text) {
     var clean = String(text).replace(/^﻿/, '').replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl');
     var j = JSON.parse(clean), list = Array.isArray(j) ? j : [j], notes = [], out = [], srd = [], preps = [], items = [], camps = [], unknown = 0;
-    list.forEach(function (o) { if (o && o.format === 'EncounterCreatorCampaign') camps.push(o); else if (o && o.format === 'EncounterCreatorSessionPrep') preps.push(o); else if (o && o.format === 'EncounterCreatorMagicItem') items.push(o); else if (isEC(o)) out.push(tidyEC(o)); else if (isSRD(o)) srd.push(o); else unknown++; });
+    list.forEach(function (o) {
+      if (o && o.format === 'EncounterCreatorCampaign') camps.push(o);
+      else if (o && o.format === 'EncounterCreatorSessionPrep') preps.push(o);
+      else if (o && o.format === 'EncounterCreatorMagicItem') items.push(o);
+      else if (isEC(o)) out.push(tidyEC(o));
+      else if (isSRD(o)) srd.push(o);
+      else unknown++;
+    });
     // SRD duplicates (old and new name for the same monster): keep the one whose slug fits the name
     var byName = {};
     srd.forEach(function (m) { (byName[m.name] = byName[m.name] || []).push(m); });
@@ -152,7 +162,11 @@
   function readFiles(files) {
     var all = { monsters: [], notes: [], preps: [], items: [], camps: [] }, bad = [];
     return Promise.all([].map.call(files, function (f) {
-      return f.text().then(function (t) { var r = parseText(t); all.monsters = all.monsters.concat(r.monsters); all.notes = all.notes.concat(r.notes); all.preps = all.preps.concat(r.preps || []); all.items = all.items.concat(r.items || []); all.camps = all.camps.concat(r.camps || []); })
+      return f.text().then(function (t) {
+        var r = parseText(t);
+        all.monsters = all.monsters.concat(r.monsters); all.notes = all.notes.concat(r.notes);
+        all.preps = all.preps.concat(r.preps || []); all.items = all.items.concat(r.items || []); all.camps = all.camps.concat(r.camps || []);
+      })
         .catch(function (e) { bad.push(f.name + ' (' + e.message + ')'); });
     })).then(function () { if (bad.length) all.notes.push({ name: '', msg: 'Could not read: ' + bad.join(', ') }); return all; });
   }
@@ -292,7 +306,8 @@
     handleText: function (text, ctx) { return Promise.resolve().then(function () { return handle(parseText(text), ctx); }); },
     handleFiles: function (files, ctx) {
       return readFiles(files).then(function (res) {
-        if (!res.monsters.length && !res.preps.length && !res.items.length && !(res.camps || []).length) throw new Error(res.notes.map(function (n) { return n.msg; }).join('\n') || 'No stat blocks found.');
+        if (!res.monsters.length && !res.preps.length && !res.items.length && !(res.camps || []).length)
+          throw new Error(res.notes.map(function (n) { return n.msg; }).join('\n') || 'No stat blocks found.');
         return handle(res, ctx);
       });
     }

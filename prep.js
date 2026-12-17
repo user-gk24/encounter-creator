@@ -748,14 +748,27 @@
       h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
       h += locHtml(b);
       if (b.description) h += '<p>' + txtL(b.description) + '</p>';
-      if (b.images.length) h += '<div class="rimgs">' + b.images.map(function (x) { return '<figure class="rimg sz-' + esc(x.size || 'm') + '"><button type="button" class="rimgbtn" data-img="' + esc(x.id) + '" data-cap="' + esc(x.caption) + '" title="Open large"><img data-img="' + esc(x.id) + '" alt="' + esc(x.caption || 'Image') + '"></button>' + (x.caption ? '<figcaption>' + esc(x.caption) + '</figcaption>' : '') + '</figure>'; }).join('') + '</div>';
+      if (b.images.length) h += '<div class="rimgs">' + b.images.map(function (x) {
+        return '<figure class="rimg sz-' + esc(x.size || 'm') + '">'
+          + '<button type="button" class="rimgbtn" data-img="' + esc(x.id) + '" data-cap="' + esc(x.caption) + '" title="Open large">'
+          + '<img data-img="' + esc(x.id) + '" alt="' + esc(x.caption || 'Image') + '"></button>'
+          + (x.caption ? '<figcaption>' + esc(x.caption) + '</figcaption>' : '') + '</figure>';
+      }).join('') + '</div>';
       if (hasMon(b.type) && b.monsters.length) {
         var t = 0;
-        h += '<ul class="rmons">' + b.monsters.map(function (m, j) { t += xpOf(m.data) * m.count; return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button> <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>'; }).join('') + '</ul>';
+        h += '<ul class="rmons">' + b.monsters.map(function (m, j) {
+          t += xpOf(m.data) * m.count;
+          return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button>'
+            + ' <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>';
+        }).join('') + '</ul>';
         h += '<p class="rtot"><b class="k">Encounter</b> ' + t.toLocaleString('en-US') + ' XP total</p>';
       }
       if (b.items.length) {
-        h += '<p class="rloot"><b class="k">Magic items</b></p><ul class="rmons">' + b.items.map(function (x, j) { var d = itemNow(x); return '<li><button type="button" class="rmon rit" data-b="' + i + '" data-i="' + j + '" title="Show item">' + esc(d.name || 'Unnamed item') + '</button> <span>' + esc(itemInfo(d)) + '</span></li>'; }).join('') + '</ul>';
+        h += '<p class="rloot"><b class="k">Magic items</b></p><ul class="rmons">' + b.items.map(function (x, j) {
+          var d = itemNow(x);
+          return '<li><button type="button" class="rmon rit" data-b="' + i + '" data-i="' + j + '" title="Show item">' + esc(d.name || 'Unnamed item') + '</button>'
+            + ' <span>' + esc(itemInfo(d)) + '</span></li>';
+        }).join('') + '</ul>';
       }
       if (hasRid(b.type)) {
         var hints = b.riddle.hints.filter(function (x) { return String(x).trim(); });
@@ -779,7 +792,12 @@
       var K = KINDS[k], arr = pool(k, p), cset = {};
       campEntries(k, p).forEach(function (n) { cset[n.id] = 1; });
       h += '<details class="rside" open><summary>' + K.label + ' (' + arr.length + ')</summary>';
-      h += arr.length ? '<ul>' + arr.map(function (n) { return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '><summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>' + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>' + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>'; }).join('') + '</ul>'
+      h += arr.length ? '<ul>' + arr.map(function (n) {
+        return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '>'
+          + '<summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>'
+          + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>'
+          + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>';
+      }).join('') + '</ul>'
         : '<p class="rempty">No ' + K.label.toLowerCase() + ' yet.</p>';
       h += '</details>';
     });
@@ -877,7 +895,10 @@
     draw(); drawList(); msg('');
   }
   function deleteCamp(c, ss) {
-    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"?' + (ss.length ? '\n\nIts ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + ' are kept and moved to "No campaign". People and locations of the campaign are copied into them.' : '') + '\n\nThis cannot be undone.')) return;
+    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"?'
+      + (ss.length ? '\n\nIts ' + ss.length + ' session' + (ss.length === 1 ? '' : 's')
+        + ' are kept and moved to "No campaign". People and locations of the campaign are copied into them.' : '')
+      + '\n\nThis cannot be undone.')) return;
     var full = curCamp() && curCamp().id === c.id ? curCamp() : c;
     ss.forEach(function (x) {
       var p = x.p === cur ? cur : JSON.parse(JSON.stringify(x.p));
@@ -913,7 +934,10 @@
     }
     if (c.showLoot) {
       var lo = lootOf(c);
-      h += '<h3 class="rch">Loot</h3>' + (lo.length ? '<ul class="rloot2">' + lo.map(function (l) { return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> ' + l.items.map(function (d) { return esc(d.name || 'Unnamed item'); }).join(', ') + '</li>'; }).join('') + '</ul>' : '<p class="rempty">No magic items in the sessions yet.</p>');
+      h += '<h3 class="rch">Loot</h3>' + (lo.length ? '<ul class="rloot2">' + lo.map(function (l) {
+        return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> '
+          + l.items.map(function (d) { return esc(d.name || 'Unnamed item'); }).join(', ') + '</li>';
+      }).join('') + '</ul>' : '<p class="rempty">No magic items in the sessions yet.</p>');
     }
     ctx = prev;
     h += '<h3 class="rch">Sessions</h3>';
