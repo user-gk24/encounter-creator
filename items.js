@@ -178,7 +178,6 @@
 
   // ---- List ----
   var listCollapsed = lsGet('ec-ilist-collapsed') === '1';
-  var RORD = { 'Common': 0, 'Uncommon': 1, 'Rare': 2, 'Very Rare': 3, 'Legendary': 4, 'Artifact': 5 };
   function drawList() {
     var f = $('iSearch').value.trim().toLowerCase(), ft = $('iTypeF').value, ul = $('iList');
     var all = allItems().filter(function (x) { return window.showSrd !== false || !x.p.source; });

@@ -32,7 +32,7 @@ function buildMulti(id,opts){
   var box=$(id);
   box.innerHTML='<details><summary class="empty">None</summary><div class="panel">'+opts.map(function(o){return'<label><input type="checkbox" value="'+esc(o)+'"><span>'+esc(o)+'</span></label>'}).join('')
     +'<div class="addc"><input placeholder="Add custom…" aria-label="Add a custom entry"><button type="button" class="ghost">Add</button></div></div></details>';
-  var d=box.querySelector('details'),sum=box.querySelector('summary');
+  var sum=box.querySelector('summary');
   var ai=box.querySelector('.addc input'),ab=box.querySelector('.addc button');
   var addIt=function(){var v=ai.value.trim();if(!v)return;addCustomOption(id,v,true);ai.value='';box.dispatchEvent(new Event('change',{bubbles:true}))};
   ab.onclick=addIt;ai.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();addIt()}});
@@ -82,12 +82,6 @@ $('skills').addEventListener('click',function(e){
 function setExpertise(list){[].forEach.call($('skills').querySelectorAll('input'),function(i){var on=i.checked&&list.indexOf(i.value)>-1;i.dataset.exp=on?'1':'';i.parentNode.classList.toggle('exp',on)})}
 $('customSaves').innerHTML=ABS.map(function(a){return'<label>'+a.toUpperCase()+' save<input type="number" step="1" id="cs-'+a+'"></label>'}).join('');
 $('customSkills').innerHTML=SKILLS.map(function(k){return'<label>'+esc(k[0])+'<input type="number" step="1" data-skill="'+esc(k[0])+'"></label>'}).join('');
-function profList(id,pb,label){
-  return [].slice.call($(id).querySelectorAll('input:checked')).map(function(i){
-    var m=Math.floor((abil(i.dataset.ab)-10)/2)+pb;
-    return label(i.value)+' '+(m>=0?'+':'')+m;
-  }).join(', ');
-}
 function joinList(a){return a.join(a.some(function(x){return x.indexOf(',')>-1})?'; ':', ')}
 
 function addEntry(sec,n,t){
@@ -127,30 +121,6 @@ var SAVE_ROWS_HTML=
  +'<div class="row sv" hidden><select class="ssu" aria-label="On success"><option value="">Success: automatic</option><option value="half">Success: Half damage</option><option value="custom">Success: custom text</option><option value="none">No Success line</option></select>'
  +'<input class="ssx" placeholder="Success text, e.g. The target is pushed 10 feet" aria-label="Success text"></div>';
 function sentence(x){x=x.trim();return x&&!/[.!?]$/.test(x)?x+'.':x}
-// Builds "Dexterity Saving Throw: DC 19, each creature in a ... Line. Failure: ... Success: ..."
-function saveHtml(e,r,extra){
-  var q=function(c){return e.querySelector(c).value.trim()},num=function(c){return Number(q(c))||0};
-  var who=q('.stg'),tgt='';
-  if(who==='area'){
-    var sh=q('.ssh'),a=num('.ss1'),b=num('.ss2'),o=num('.sor');
-    var f=function(n){return n?n+'-foot':'?-foot'};
-    tgt='each creature in a '+({Line:f(a)+'-long, '+f(b)+'-wide Line',Cylinder:f(a)+'-radius, '+f(b)+'-high Cylinder',Sphere:f(a)+'-radius Sphere',Emanation:f(a)+' Emanation originating from itself'}[sh]||f(a)+' '+sh);
-    if(o&&sh!=='Emanation'&&sh!=='Line'&&sh!=='Cone')tgt+=' centered on a point within '+o+' feet';
-  }else{
-    var n=who==='multi'?Math.max(2,num('.sct')||2):1,rg=num('.srg');
-    tgt=(n===1?'one creature':'up to '+(NUMW[n]||n)+' creatures')+(rg?' within '+rg+' feet':'');
-  }
-  var h='<i>'+esc(q('.sa'))+' Saving Throw:</i> DC '+(r?esc(r.value):'—')+', '+esc(tgt)+'.';
-  var fd=q('.sfd'),ft=q('.sft'),fx=q('.sfx'),fail='';
-  if(fd)fail=dmgPart(fd,0)+(ft?' '+cap(ft):'')+' damage';
-  if(fx)fail=fail?fail+(/^[a-z]/.test(fx)?' ':'. ')+esc(fx):esc(cap(fx));
-  if(fail)h+=' <i>Failure:</i> '+sentence(fail);
-  var su=q('.ssu'),sx=q('.ssx');
-  if(su==='custom'&&sx)h+=' <i>Success:</i> '+esc(sentence(cap(sx)));
-  else if(su==='half'||(su===''&&fd))h+=' <i>Success:</i> Half damage.';
-  if(extra.trim())h+=' '+sbText(extra.trim());
-  return h;
-}
 // Sub-points of an entry, e.g. "At Will: Detect Magic, Mage Hand" under Spellcasting
 function changed(el){el.dispatchEvent(new Event('change',{bubbles:true}))}
 function addSub(e,n,t){
@@ -169,25 +139,6 @@ function dmgPart(dice,mod){
   var n=Number(d[1]),s=Number(d[2]),tot=mod+(d[3]?(d[3]==='-'?-1:1)*Number(d[4]):0);
   var avg=Math.max(0,Math.floor(n*(s+1)/2+tot));
   return avg+' ('+n+'d'+s+(tot?' '+(tot>0?'+':'-')+' '+Math.abs(tot):'')+')';
-}
-// Returns {label, value} for an entry, or null if kind and stat are not both chosen
-function entryCalc(e,pb){
-  var k=e.querySelector('.ek'),s=e.querySelector('.es');
-  if(!k||!k.value)return null;
-  var atk=k.value==='attack',label=atk?'Attack bonus':'DC';
-  var fmt=function(n){return atk?(n>=0?'+':'')+n:String(n)};
-  // Custom value replaces the calculation entirely
-  var o=e.querySelector('.eo'),ov=o?o.value.trim():'';
-  if(ov){
-    var num=ov.replace(/^DC\s*/i,'');
-    if(/^[+-]?\d+$/.test(num))ov=fmt(Number(num));
-    return{label:label,value:ov,note:'custom'};
-  }
-  if(!s.value)return null;
-  var m=Math.floor((abil(s.value)-10)/2);
-  var bn=e.querySelector('.eb'),bonus=bn&&bn.value!==''?Math.trunc(Number(bn.value))||0:0;
-  var base=atk?m+pb:8+pb+m;
-  return{label:label,value:fmt(base+bonus),note:bonus?'calc '+fmt(base)+', bonus '+(bonus>0?'+':'')+bonus:''};
 }
 SECS.forEach(function(s){
   var fs=document.createElement('fieldset');
@@ -245,6 +196,7 @@ function sbEntryCalc(x,pb,data){
   var base=atk?m+pb:8+pb+m;
   return{label:label,value:fmt(base+bonus),note:bonus?'calc '+fmt(base)+', bonus '+(bonus>0?'+':'')+bonus:''};
 }
+// Builds "Dexterity Saving Throw: DC 19, each creature in a ... Line. Failure: ... Success: ..."
 function sbSaveHtml(sv,r,extra){
   var q=function(k){return sbVal(sv[k]).trim()},num=function(k){return Number(q(k))||0};
   var who=sv.target==null?'area':q('target'),tgt='';

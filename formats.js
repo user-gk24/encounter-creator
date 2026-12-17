@@ -1,12 +1,10 @@
 // Import of different JSON formats + import dialog.
 // Understands: Encounter Creator stat blocks (single or list) and SRD 5.2 monsters (single or list).
 (function () {
-  var $ = function (i) { return document.getElementById(i); };
   var capW = function (s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; };
   var sgn = function (n) { return (n >= 0 ? '+' : '') + n; };
   var abMod = function (v) { return Math.floor((v - 10) / 2); };
   var SKILL_AB = {}; SKILLS.forEach(function (k) { SKILL_AB[k[0]] = k[1]; });
-  var SIZES = ['tiny', 'small', 'medium', 'large', 'huge', 'gargantuan'];
 
   function isEC(o) { return o && typeof o === 'object' && o.format === 'EncounterCreatorStatBlock'; }
   function isSRD(o) { return o && typeof o === 'object' && typeof o.name === 'string' && o.stats && ('creatureType' in o || 'challenge' in o) && (o.actions || o.traits); }

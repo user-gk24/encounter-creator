@@ -694,7 +694,6 @@
     return sec;
   }
 
-  function npcName(part) { return nameOf('npc', part.npcId, part.npcName); }
   function drawStory(b) {
     var sec = el('div', 'psec'); sec.appendChild(el('div', 'pshead', 'Story'));
     sec.appendChild(el('p', 'hint', 'Text, people and locations in the order they happen. People and locations come from the lists on the side.'));

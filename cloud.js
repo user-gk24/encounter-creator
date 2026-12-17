@@ -321,22 +321,6 @@ function clearForm() {
   window.AutoSave?.markClean();
 }
 
-// Upload many exported JSON files at once (e.g. everything in results/)
-async function bulkImport(files) {
-  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
-  let ok = 0, bad = [];
-  for (const f of files) {
-    try {
-      const data = JSON.parse((await f.text()).replace(/^﻿/, ''));
-      if (data?.format !== 'EncounterCreatorStatBlock') throw new Error('wrong format');
-      await addDoc(collection(db, 'users', user.uid, 'monsters'),
-        { name: data.basic?.name || f.name.replace(/\.json$/i, ''), cr: crLabel(data), data, updated: serverTimestamp() });
-      ok++;
-    } catch (e) { bad.push(f.name); }
-  }
-  msg('Uploaded ' + ok + ' monster(s).' + (bad.length ? ' Skipped: ' + bad.join(', ') : ''));
-}
-
 // ---- Share links ----
 // A shared copy lives in shared/{shareId}; anyone with the link can read it (IDs are random, not listable).
 // Saving the monster again updates the shared copy, so the link always shows the latest version.
