@@ -603,3 +603,9 @@ body.cloud-in .acct .out-only,body.cloud-off .acct{display:none}
 .sb .fbul::before{content:"• ";color:var(--sb-red)}
 .sb .fpar{display:block;height:.45em}
 @media print{.mbar,.bnote{display:none!important}}
+/* Read-only view of a shared magic item / session prep */
+.shared{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:14px 20px 40px}
+.shared .shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;color:var(--accent)}
+.shared > .sb.mi{max-width:560px}
+body.has-shared{overflow:hidden}
+@media print{body.has-shared .ws,body.has-shared header.top{display:none!important}.shared{position:static;overflow:visible}.shared .shead{display:none}}

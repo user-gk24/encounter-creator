@@ -127,6 +127,9 @@ window.ECCloud = {
     }
   },
   share: m => share(m),
+  // Read-only share links for magic items and session preps (same shared/ collection as monsters)
+  shareEntry: (kind, entry, images) => shareEntry(kind, entry, images),
+  unshare: id => unshare(id),
   // Pictures for session preps: users/{uid}/images/{id} (info) + {id}~0, {id}~1 … (pieces, a doc may be max 1 MB)
   images: {
     put: async (id, rec) => {
@@ -228,11 +231,55 @@ async function share(m) {
   try { await navigator.clipboard.writeText(url); msg('Link copied: ' + url); }
   catch (e) { prompt('Copy this link:', url); }
 }
+// A magic item or session prep: one doc with the entry as JSON text (Firestore can't store lists in lists),
+// pictures in pieces next to it: shared/{shareId}~{imageId}~0, ~1 … (each doc max 1 MB)
+async function shareEntry(kind, entry, images) {
+  if (!user || !friend) throw new Error('Only friends can share.');
+  const shareId = entry.shareId || doc(collection(db, 'shared')).id, size = 700000, imgs = {};
+  const old = entry.shareId ? await getDoc(doc(db, 'shared', shareId)) : null;
+  for (const im of images || []) {
+    const n = Math.max(1, Math.ceil(im.d.length / size));
+    for (let i = 0; i < n; i++) await setDoc(doc(db, 'shared', shareId + '~' + im.id + '~' + i), { owner: user.uid, d: im.d.slice(i * size, (i + 1) * size) });
+    imgs[im.id] = { n, w: im.w || 0, h: im.h || 0 };
+  }
+  // pictures that are no longer in it
+  const before = old && old.exists() ? (old.data().images || {}) : {};
+  for (const [iid, x] of Object.entries(before)) {
+    if (imgs[iid]) continue;
+    for (let i = 0; i < (x.n || 0); i++) await deleteDoc(doc(db, 'shared', shareId + '~' + iid + '~' + i)).catch(() => {});
+  }
+  await setDoc(doc(db, 'shared', shareId), { owner: user.uid, kind, name: entry.name || entry.title || '', json: JSON.stringify(entry), images: imgs, updated: serverTimestamp() });
+  return { shareId, url: shareUrl(shareId) };
+}
+async function unshare(shareId) {
+  if (!user || !shareId) return;
+  const old = await getDoc(doc(db, 'shared', shareId));
+  if (!old.exists()) return;
+  for (const [iid, x] of Object.entries(old.data().images || {})) {
+    for (let i = 0; i < (x.n || 0); i++) await deleteDoc(doc(db, 'shared', shareId + '~' + iid + '~' + i)).catch(() => {});
+  }
+  await deleteDoc(doc(db, 'shared', shareId));
+}
+async function sharedImages(shareId, imgs) {
+  const out = {};
+  await Promise.all(Object.entries(imgs || {}).map(async ([iid, x]) => {
+    const parts = await Promise.all(Array.from({ length: x.n || 0 }, (_, i) => getDoc(doc(db, 'shared', shareId + '~' + iid + '~' + i))));
+    out[iid] = { d: parts.map(p => (p.exists() ? p.data().d : '')).join(''), w: x.w, h: x.h };
+  }));
+  return out;
+}
 async function openShared(id) {
   try {
     const snap = await getDoc(doc(db, 'shared', id));
-    if (!snap.exists()) { msg('This shared monster no longer exists.'); return; }
+    if (!snap.exists()) { msg('This shared link no longer exists.'); alert('This shared link no longer exists.'); history.replaceState(null, '', location.pathname); return; }
     const m = snap.data();
+    if (m.kind === 'item' || m.kind === 'prep') {   // read-only view
+      const entry = JSON.parse(m.json || '{}');
+      const imgs = m.kind === 'prep' ? await sharedImages(id, m.images) : {};
+      window.ECShowShared(m.kind, entry, imgs);
+      history.replaceState(null, '', location.pathname);
+      return;
+    }
     if (await importJSONData(m.data) === false) { msg('Shared monster not opened.'); history.replaceState(null, '', location.pathname); return; }
     sharedName = m.name || 'monster';
     msg('Shared monster loaded: ' + sharedName + '. Change anything (or use “Duplicate”) to keep it in your list.');

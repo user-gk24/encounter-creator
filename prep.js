@@ -220,6 +220,7 @@
     setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, p.id)) ECImages.remove(id); }); }, 0);
     if (where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
     else if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.');
+    if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
     if (p.id) S.clearDraft(p.id);
     if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
@@ -318,6 +319,7 @@
     bar.appendChild(btn('Export JSON', 'Download this session prep as a JSON file', exportPrep));
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
     bar.appendChild(btn('Versions', 'Earlier versions of this session prep (stored in this browser)', showVersions));
+    if (cloudOK()) { var shb = btn('Share', 'Copy a read-only link anyone can open', function () { sharePrep(shb); }); bar.appendChild(shb); }
     var st = S.status(), wh = el('span', 'pwhere ' + st[1], st[0]); wh.id = 'pWhere'; bar.appendChild(wh);
     root.appendChild(bar);
     if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); return; }
@@ -1015,6 +1017,60 @@
   }
 
   // ---- Export / print ----
+  // ---- Share (read-only link) ----
+  // Always included: title, date, blocks, locations, pictures, monsters, magic items, people and places.
+  // Session notes and riddle solutions/hints only if ticked.
+  function sharePrep(b) {
+    if (!cur) return;
+    var dl = el('dialog', 'cdialog pshare');
+    dl.appendChild(el('h3', '', 'Share "' + (cur.title || 'Untitled session') + '"'));
+    dl.appendChild(el('p', 'hint', 'Anyone with the link can read the session (not change it): blocks, locations, pictures, monsters, magic items, people and places.'));
+    function cb(label) { var l = el('label', 'chk'), i = el('input'); i.type = 'checkbox'; l.appendChild(i); l.appendChild(document.createTextNode(' ' + label)); dl.appendChild(l); return i; }
+    var cn = cb('Include the session notes'), cr = cb('Include riddle solutions and hints');
+    var f = el('form'); f.method = 'dialog';
+    var go = el('button', '', cur.shareId ? 'Update link' : 'Create link'); go.value = 'go'; f.appendChild(go);
+    var no = el('button', 'ghost', 'Cancel'); no.value = 'cancel'; f.appendChild(no);
+    dl.appendChild(f);
+    dl.addEventListener('close', function () {
+      var ok = dl.returnValue === 'go', notes = cn.checked, rid = cr.checked; dl.remove();
+      if (!ok) return;
+      if (pending()) persistNow();
+      var p = JSON.parse(JSON.stringify(cur)), cmp = campOfPrep(cur);
+      if (cmp) ['npcs', 'locations'].forEach(function (L) { cmp[L].forEach(function (n) { if (!p[L].some(function (m) { return m.id === n.id; })) p[L].push(JSON.parse(JSON.stringify(n))); }); });
+      delete p.campaignId;
+      if (!notes) p.notes = '';
+      if (!rid) p.blocks.forEach(function (x) { x.riddle = { solution: '', hints: [] }; });
+      var ids = allImageIds(p).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      flashNote(b, 'Sharing …');
+      Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return r ? { id: id, d: r.d, w: r.w, h: r.h } : null; }); }))
+        .then(function (imgs) { return window.ECCloud.shareEntry('prep', p, imgs.filter(Boolean)); })
+        .then(function (r) {
+          if (cur && cur.id === p.id && cur.shareId !== r.shareId) { cur.shareId = r.shareId; schedule(); }
+          copyToClipboard(r.url, b);
+        }).catch(function (e) { flashNote(b, 'Sharing failed: ' + e.message, true); });
+    });
+    document.body.appendChild(dl); dl.showModal();
+  }
+  // Read-only view of a shared session (opened with ?share=…): no editing, pictures come with the link
+  function sharedView(p, imgs) {
+    p = normalize(p);
+    var wrap = el('div', 'preadwrap'), prevE = openE; openE = {};
+    var prev = ctx; ctx = p;
+    wrap.innerHTML = '<div class="pgrid"><div class="pmain pread">' + readHtml(p) + '</div><div class="psplit"></div><aside class="pside">' + sideHtml(p) + '</aside></div>';
+    ctx = prev; openE = prevE;
+    [].forEach.call(wrap.querySelectorAll('img[data-img]'), function (im) { var r = imgs[im.dataset.img]; if (r) im.src = r.d; else im.alt = 'Picture not shared'; });
+    wrap.onclick = function (e) {
+      var ib = e.target.closest('.rimgbtn');
+      if (ib) { var fg = ib.closest('figure'); if (fg) fg.classList.toggle('sz-full'); return; }   // click = larger / smaller
+      var mon = e.target.closest('.rmon');
+      if (mon) {
+        var li = mon.parentNode, ex = li.querySelector('.sb'); if (ex) { ex.remove(); return; }
+        var bl = p.blocks[Number(mon.dataset.b)];
+        li.appendChild(mon.classList.contains('rit') ? card('item', function () { return bl.items[Number(mon.dataset.i)].data; }) : monsterCard(bl.monsters[Number(mon.dataset.m)]));
+      }
+    };
+    return wrap;
+  }
   function exportPrep() {
     if (!cur) return;
     persistNow();
@@ -1054,7 +1110,7 @@
     var done = list.map(function (p) {
       p = JSON.parse(JSON.stringify(p));
       var pics = p.imageData || {}; delete p.imageData;
-      p = normalize(p);
+      p = normalize(p); delete p.shareId;
       if (!keepCamp && p.campaignId && !(window.ECCampaigns && ECCampaigns.find(p.campaignId))) p.campaignId = '';
       var saves = Object.keys(pics).map(function (id) { return ECImages.putWithId(id, pics[id], target).catch(function () {}); });
       if (allPreps().some(function (x) { return x.p.id === p.id; })) p.id = newId();
@@ -1125,7 +1181,7 @@
     });
   }
 
-  window.Prep = { importPreps: importPreps, importCampaigns: importCampaigns, openCampaign: openCamp, campaign: function () { return curCamp(); }, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
+  window.Prep = { sharedView: sharedView, importPreps: importPreps, importCampaigns: importCampaigns, openCampaign: openCamp, campaign: function () { return curCamp(); }, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
   if (!cur && !campId) restoreLast();
   draw(); drawList();
 })();

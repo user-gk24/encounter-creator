@@ -188,6 +188,7 @@
     if (!confirm('Delete the magic item "' + (p.name || 'Unnamed item') + '"? This cannot be undone.')) return;
     if (where === 'cloud') window.ECCloud.items.remove(p.id).catch(function (e) { alert(e.message); });
     else { if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.'); notify(); }
+    if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
     S.clearDraft(p.id);
     if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
@@ -248,9 +249,10 @@
     bar.appendChild(btn('Add to viewer', 'Show this item in the viewer', function () { toViewer(cur, curWhere); }));
     bar.appendChild(btn('Duplicate', 'Make a copy of this item', function () {
       var c = normalize(JSON.parse(JSON.stringify(cur)));
-      c.id = newId(); c.name = (c.name || 'Unnamed item') + ' (copy)'; c.source = '';
+      c.id = newId(); c.name = (c.name || 'Unnamed item') + ' (copy)'; c.source = ''; delete c.shareId;
       startNew(c); msg('Copy created.');
     }));
+    if (cloudOK()) { var shb = btn('Share', 'Copy a read-only link anyone can open', function () { shareItem(shb); }); bar.appendChild(shb); }
     var st = S.status(), wh = el('span', 'pwhere ' + st[1], st[0]); wh.id = 'iWhere'; bar.appendChild(wh);
     root.appendChild(bar);
 
@@ -391,6 +393,16 @@
         .then(function (b) { return saveBlob(dir, b, name); });
     }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Could not create the image: ' + e.message); });
   }
+  // Read-only link (the same link is updated when you share again)
+  function shareItem(b) {
+    if (!cur) return;
+    if (pending()) persistNow();
+    var it = cur;
+    window.ECCloud.shareEntry('item', JSON.parse(JSON.stringify(it)), []).then(function (r) {
+      if (it.shareId !== r.shareId) { it.shareId = r.shareId; schedule(); }
+      copyToClipboard(r.url, b);
+    }).catch(function (e) { flashNote(b, 'Sharing failed: ' + e.message, true); });
+  }
   function copyItem(b) { if (cur) copyToClipboard(itemText(cur), b); }
   function printItem() { UI.print('items'); }
   function toViewer(it, where) {
@@ -402,7 +414,7 @@
 
   // ---- Import (called from formats.js) ----
   function importItems(list, ctx) {
-    list = list.map(function (p) { p = normalize(JSON.parse(JSON.stringify(p))); return p; });
+    list = list.map(function (p) { p = normalize(JSON.parse(JSON.stringify(p))); delete p.shareId; return p; });
     var target = cloudOK() ? 'cloud' : 'local';
     if (ctx === 'viewer' && window.Viewer) {
       if (list.length > 40 && !confirm('Add ' + list.length + ' magic items to the viewer?')) return Promise.resolve(0);

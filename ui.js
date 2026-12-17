@@ -78,6 +78,17 @@
     window.print();
     if (!('onafterprint' in window)) setTimeout(afterPrint, 1000);
   }
+  // ---- Read-only view of a shared magic item or session prep (link with ?share=…) ----
+  window.ECShowShared = function (kind, entry, imgs) {
+    var ov = document.createElement('section'); ov.className = 'shared'; ov.setAttribute('aria-label', 'Shared ' + (kind === 'item' ? 'magic item' : 'session prep'));
+    var head = document.createElement('div'); head.className = 'shead';
+    var t = document.createElement('b'); t.textContent = 'Shared ' + (kind === 'item' ? 'magic item' : 'session prep') + ' – read only'; head.appendChild(t);
+    var x = document.createElement('button'); x.type = 'button'; x.className = 'ghost'; x.textContent = 'Close'; x.onclick = function () { ov.remove(); body.classList.remove('has-shared'); };
+    head.appendChild(x); ov.appendChild(head);
+    if (kind === 'item' && window.MagicItems) { var d = document.createElement('div'); d.className = 'sb mi'; d.innerHTML = MagicItems.html(entry); ov.appendChild(d); }
+    else if (window.Prep) ov.appendChild(Prep.sharedView(entry, imgs || {}));
+    document.body.appendChild(ov); body.classList.add('has-shared');
+  };
   window.UI = { show: show, tab: function () { return tab; }, visible: visible, print: print };
 
   // ---- Drawer ----
