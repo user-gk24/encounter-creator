@@ -150,6 +150,8 @@ const itemListeners = [], campListeners = [];
 let campList = [], campSynced = false;
 function notifyCamps() { campListeners.forEach(f => { try { f(campList); } catch (e) {} }); }
 let itemList = [], itemSynced = false;
+// Firestore can't store lists inside lists (item tables), so the item is stored as JSON text
+function itemDoc(it) { return { name: it.name || '', updated: it.updated || Date.now(), json: JSON.stringify(it) }; }
 function notifyItems() { itemListeners.forEach(f => { try { f(itemList); } catch (e) {} }); }
 function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
 function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
@@ -212,13 +214,13 @@ window.ECCloud = {
     synced: () => itemSynced,
     save: async it => {
       if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
-      await setDoc(doc(db, 'users', user.uid, 'items', it.id), { name: it.name || '', updated: it.updated || Date.now(), data: JSON.parse(JSON.stringify(it)) });
+      await setDoc(doc(db, 'users', user.uid, 'items', it.id), itemDoc(it));
     },
     saveMany: async (list, onProgress) => {
       if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
       for (let i = 0; i < list.length; i += 400) {
         const b = writeBatch(db);
-        list.slice(i, i + 400).forEach(it => b.set(doc(db, 'users', user.uid, 'items', it.id), { name: it.name || '', updated: it.updated || Date.now(), data: JSON.parse(JSON.stringify(it)) }));
+        list.slice(i, i + 400).forEach(it => b.set(doc(db, 'users', user.uid, 'items', it.id), itemDoc(it)));
         await b.commit();
         if (onProgress) onProgress(Math.min(list.length, i + 400), list.length);
       }
@@ -445,7 +447,7 @@ onAuthStateChanged(auth, u => {
   }, e => console.warn('Session preps:', e.message)));
   extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'items'), { includeMetadataChanges: true }, snap => {
     itemSynced = !snap.metadata.fromCache;
-    itemList = snap.docs.map(d => d.data().data).filter(Boolean);
+    itemList = snap.docs.map(d => { const x = d.data(); try { return x.json ? JSON.parse(x.json) : x.data; } catch (e) { return null; } }).filter(Boolean);
     notifyItems();
   }, e => console.warn('Magic items:', e.message)));
   extraUnsubs.push(onSnapshot(collection(db, 'users', u.uid, 'campaigns'), { includeMetadataChanges: true }, snap => {
