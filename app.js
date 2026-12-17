@@ -545,9 +545,19 @@ function setVal(id,v){
     el.value=o?(o.value||o.textContent):'';
   }else el.value=v;
 }
+// Empties the whole form: every field back to its default, no entries, no custom options, no expertise marks
+function resetForm(){
+ $('f').reset();
+ SECS.forEach(function(s){$('list-'+s.id).innerHTML=''});
+ ['vuln','res','imm','cimm'].forEach(function(id){setMultiChecks(id,[])});
+ setExpertise([]);
+ $('customFold').open=false;
+ window.__ecSource='';
+}
 function importJSONData(obj){
  if(!obj||obj.format!=="EncounterCreatorStatBlock"||!obj.basic||!obj.abilities||!obj.details||!obj.sections)
   throw new Error('Unrecognized JSON stat block format.');
+ resetForm();   // nothing of the previous monster may stay (fields missing in the file stay empty)
  var b=obj.basic;
  ['name','size','type','subtype','initiative','ac','speed','hitdie','hpcustom'].forEach(function(k){setVal(k,b[k])});
  setVal('align',b.alignment);
