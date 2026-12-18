@@ -574,7 +574,7 @@
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
   function drawLoot(b) {
     var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Loot'));
-    // Coins: − / + or type a number
+    // Coins: type a number or use the field's arrows
     var cr = el('div', 'pcoins');
     COINS.forEach(function (k) {
       var box = el('div', 'pcoin'), lab = el('span', 'pcoinl', k[1]); lab.title = k[2];
@@ -582,9 +582,7 @@
       function set(v) { v = Math.max(0, Math.floor(Number(v) || 0)); b.coins[k[0]] = v; if (String(inp.value) !== String(v)) inp.value = v; schedule(); }
       inp.oninput = function () { if (inp.value !== '') set(inp.value); };
       inp.onchange = function () { set(inp.value); };
-      var mi = btn('−', 'One ' + k[2].toLowerCase() + ' less', function () { set(b.coins[k[0]] - 1); }, 'ghost pcoinb');
-      var pl = btn('+', 'One ' + k[2].toLowerCase() + ' more', function () { set(b.coins[k[0]] + 1); }, 'ghost pcoinb');
-      box.appendChild(lab); box.appendChild(mi); box.appendChild(inp); box.appendChild(pl); cr.appendChild(box);
+      box.appendChild(lab); box.appendChild(inp); cr.appendChild(box);
     });
     sec.appendChild(cr);
     // Plain items: quantity + text

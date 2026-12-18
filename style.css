@@ -546,12 +546,11 @@ main.mimain{max-width:none;margin:0;padding:0}
 .miatt label.chk{margin-top:0}
 .miatt > input{flex:1;min-width:200px;width:auto}
 .ploot .pshead{margin-bottom:4px}
-/* Loot: coins (− number +), plain items with quantity */
+/* Loot: coins (number fields), plain items with quantity */
 .pcoins{display:flex;flex-wrap:wrap;gap:8px 14px;margin:2px 0 10px}
 .pcoin{display:flex;align-items:center;gap:4px}
 .pcoinl{font-weight:700;min-width:2.2em}
-.pcoin input{width:5.5em;text-align:right}
-.pcoinb{min-width:34px;padding:4px 0}
+.pcoin input{width:6.5em;text-align:right}
 .plootrow{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .plootrow .plootq{width:4.5em;flex:none;text-align:right}
 .plootrow .ploott{flex:1;min-width:0}
