@@ -627,7 +627,7 @@ body.cloud-in .acct .out-only,body.cloud-off .acct{display:none}
 .sb .fpar{display:block;height:.45em}
 @media print{.mbar,.bnote{display:none!important}}
 /* Read-only view of a shared magic item / session prep */
-.shared{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:14px 20px 40px}
+.shared{position:fixed;inset:0;z-index:60;background:var(--bg);overflow:auto;padding:14px 20px 40px;container-type:inline-size}
 .shared .shead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;color:var(--accent)}
 .shared > .sb.mi{max-width:560px}
 body.has-shared{overflow:hidden}
@@ -663,3 +663,9 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 /* Session notes in the lists and in the campaign overview */
 .pnote{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line;font-size:.85rem;font-weight:400;color:var(--mute);margin-top:2px}
 .rsess > summary .rsnote{margin:2px 0 6px;font-size:.92rem}
+/* Person / location popup (phones) */
+.qlpop{max-width:min(92vw,460px)}
+.qlpop .qlhead h3{margin:2px 0 8px}
+.qlpop .qlkind{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.qlpop .qlbody{max-height:60vh;overflow:auto;white-space:normal}
+.qlpop form{margin-top:12px;text-align:right}

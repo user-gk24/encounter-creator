@@ -891,6 +891,7 @@
       // Quicklink in the text -> mark the entry in the side list
       var q = e.target.closest('.ql');
       if (q) {
+        if (qlPopup(rv, q)) return;   // phone / narrow: a popup instead of scrolling to the list
         clearMarks(rv); q.classList.add('hl');
         var it = rv.querySelector('.pside li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
         if (it) { it.classList.add('hl'); it.closest('details.rside').open = true; it.querySelector('details').open = true; it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -1122,6 +1123,13 @@
     ctx = prev; openE = prevE;
     [].forEach.call(wrap.querySelectorAll('img[data-img]'), function (im) { var r = imgs[im.dataset.img]; if (r) im.src = r.d; else im.alt = 'Picture not shared'; });
     wrap.onclick = function (e) {
+      var q = e.target.closest('.ql');
+      if (q) {
+        if (qlPopup(wrap, q)) return;
+        var it = wrap.querySelector('.pside li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
+        if (it) { it.closest('details.rside').open = true; it.querySelector('details').open = true; it.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+        return;
+      }
       var ib = e.target.closest('.rimgbtn');
       if (ib) { var fg = ib.closest('figure'); if (fg) fg.classList.toggle('sz-full'); return; }   // click = larger / smaller
       var mon = e.target.closest('.rmon');
@@ -1132,6 +1140,29 @@
       }
     };
     return wrap;
+  }
+  // A person / location in the read view, shown as a popup when the side list is not beside the text
+  // (phones, narrow windows). Returns false when the side list is beside it (then the list is used).
+  function qlPopup(root, q) {
+    var side = root.querySelector('.pside');
+    if (!side || getComputedStyle(side).position === 'sticky') return false;
+    var it = side.querySelector('li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
+    var old = document.querySelector('dialog.qlpop'); if (old) old.remove();
+    var dl = el('dialog', 'cdialog qlpop'), head = el('div', 'qlhead');
+    var h = el('h3'); h.innerHTML = it ? it.querySelector('summary').innerHTML : esc(q.textContent);
+    head.appendChild(el('span', 'qlkind', q.dataset.k === 'npc' ? 'Person' : 'Location')); head.appendChild(h);
+    dl.appendChild(head);
+    var body = el('div', 'qlbody'), d = it && it.querySelector('li > details > div');
+    body.innerHTML = d && d.textContent.trim() ? d.innerHTML : '<p class="hint">' + (it ? 'No description yet.' : 'Not in the list any more.') + '</p>';
+    dl.appendChild(body);
+    var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', '', 'Close')); dl.appendChild(f);
+    dl.addEventListener('click', function (e) {
+      if (e.target === dl) { dl.close(); return; }          // tap outside the box
+      var n = e.target.closest('.ql'); if (n) { e.preventDefault(); qlPopup(root, n); }   // a name inside the text
+    });
+    dl.addEventListener('close', function () { dl.remove(); });
+    document.body.appendChild(dl); dl.showModal();
+    return true;
   }
   function exportPrep() {
     if (!cur) return;
