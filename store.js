@@ -93,14 +93,16 @@ var ECStore = (function () {
       if (saving) { saveTimer = setTimeout(persistNow, 700); return Promise.resolve(); }
       var fresh = cloud.filter(function (p) { return p.id === snap.id; })[0];
       if (fresh && (fresh.updated || 0) > base) return conflictCopy(fresh);
+      var was = base;
       saving = true; base = snap.updated; setStatus('Saving …', '');
-      return api().save(snap).then(function () {
+      return api().save(snap, was).then(function () {
         saving = false; if (seq === mySeq) savedSeq = mySeq;
         clearDraft(snap.id, snap.updated); hist(snap, 'saved');
         if (dirty()) saveTimer = setTimeout(persistNow, 700); else setStatus('Saved in the cloud · ' + hhmm(), 'ok');
         if (o.onSaved) o.onSaved('cloud');
       }).catch(function (e) {
         saving = false;
+        if (e && e.conflict) { base = was; return conflictCopy(o.normalize(e.conflict)); }   // saved elsewhere at the same moment
         setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
         retryT = setTimeout(persistNow, 15000);
       });

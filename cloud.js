@@ -2,7 +2,7 @@
 import { firebaseConfig, adminUid, ntfyTopic } from './firebase-config.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { initializeFirestore, persistentLocalCache, writeBatch, collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { initializeFirestore, persistentLocalCache, writeBatch, collection, doc, addDoc, setDoc, getDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, where, serverTimestamp, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const $ = id => document.getElementById(id);
 const box = $('cloud');
@@ -80,6 +80,17 @@ function startAdmin() {
       ]));
     });
   }, e => msg('Could not load requests: ' + e.message)));
+  // Removed or rejected: blocked until unblocked here (then they are back under Requests)
+  extraUnsubs.push(onSnapshot(query(collection(db, 'requests'), where('status', '==', 'rejected')), snap => {
+    const ul = $('blockList'); ul.innerHTML = '';
+    if (!snap.size) ul.innerHTML = '<li class="empty">Nobody is blocked.</li>';
+    snap.forEach(d => {
+      const r = d.data();
+      ul.appendChild(li((r.name || 'Unknown') + ' – ' + (r.email || ''), [
+        ['Unblock', async () => { await updateDoc(d.ref, { status: 'pending' }); }, 'ok']
+      ]));
+    });
+  }, e => msg('Could not load blocked people: ' + e.message)));
   extraUnsubs.push(onSnapshot(collection(db, 'allowed'), snap => {
     const ul = $('friendList'); ul.innerHTML = '';
     if (!snap.size) ul.innerHTML = '<li class="empty">No friends approved yet.</li>';
@@ -87,7 +98,7 @@ function startAdmin() {
       const f = d.data();
       ul.appendChild(li((f.name || 'Unknown') + ' – ' + (f.email || ''), [
         ['Remove', async () => {
-          if (!confirm('Remove ' + (f.name || f.email) + '? They can no longer save (their saved monsters stay readable for them).')) return;
+          if (!confirm('Remove ' + (f.name || f.email) + '? They can no longer save (what they saved stays readable for them) and can\'t ask again until you unblock them under “Blocked”.')) return;
           await deleteDoc(d.ref); await setDoc(doc(db, 'requests', d.id), { name: f.name || '', email: f.email || '', status: 'rejected', created: serverTimestamp() });
         }]
       ]));
@@ -107,6 +118,22 @@ function itemDoc(it) { return { name: it.name || '', updated: it.updated || Date
 function notifyItems() { itemListeners.forEach(f => { try { f(itemList); } catch (e) {} }); }
 function notifyPreps() { prepListeners.forEach(f => { try { f(prepList); } catch (e) {} }); }
 function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catch (e) {} }); }
+// Saving after an edit (store.js passes base = the version that was edited): the cloud is checked
+// right before writing. If it has a newer version (saved on another device in the same moment),
+// nothing is written and the error carries that version (.conflict) - store.js then keeps both.
+function msOf(u) { return typeof u === 'number' ? u : (u && u.toMillis ? u.toMillis() : (u && u.seconds ? u.seconds * 1000 : 0)); }
+async function guardedSet(ref, rec, base, entryOf) {
+  if (typeof base !== 'number') return setDoc(ref, rec);
+  await runTransaction(db, async t => {
+    const s = await t.get(ref);
+    if (s.exists() && msOf(s.data().updated) > base) {
+      const e = new Error('changed on another device'); e.conflict = entryOf(s) || {}; throw e;
+    }
+    t.set(ref, rec);
+  });
+}
+const prepOf = s => s.data().data, campOf = s => s.data().data;
+const itemOf = s => { const x = s.data(); try { return x.json ? JSON.parse(x.json) : x.data; } catch (e) { return null; } };
 window.ECCloud = {
   list: () => monsters,
   loggedIn: () => !!user,
@@ -116,9 +143,9 @@ window.ECCloud = {
   monsters: {
     onChange: fn => { cloudListeners.push(fn); fn(monsters); },
     synced: () => monSynced,
-    save: async e => {
+    save: async (e, base) => {
       if (!user || !friend) throw new Error('Only friends can store monsters in the cloud.');
-      await writeMonster(e.data, e.id, e.updated);
+      await writeMonster(e.data, e.id, e.updated, base);
     },
     remove: async id => {
       if (!user) return;
@@ -160,10 +187,10 @@ window.ECCloud = {
   preps: {
     onChange: fn => { prepListeners.push(fn); fn(prepList); },
     synced: () => prepSynced,   // true once the list came from the server (not only from the local cache)
-    save: async p => {
+    save: async (p, base) => {
       if (!user || !friend) throw new Error('Only friends can store session preps in the cloud.');
       const data = JSON.parse(JSON.stringify(p));
-      await setDoc(doc(db, 'users', user.uid, 'preps', p.id), { title: p.title || '', date: p.date || '', updated: p.updated || Date.now(), data });
+      await guardedSet(doc(db, 'users', user.uid, 'preps', p.id), { title: p.title || '', date: p.date || '', updated: p.updated || Date.now(), data }, base, prepOf);
     },
     remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'preps', id)); }
   },
@@ -171,9 +198,9 @@ window.ECCloud = {
   campaigns: {
     onChange: fn => { campListeners.push(fn); fn(campList); },
     synced: () => campSynced,
-    save: async c => {
+    save: async (c, base) => {
       if (!user || !friend) throw new Error('Only friends can store campaigns in the cloud.');
-      await setDoc(doc(db, 'users', user.uid, 'campaigns', c.id), { name: c.name || '', updated: c.updated || Date.now(), data: JSON.parse(JSON.stringify(c)) });
+      await guardedSet(doc(db, 'users', user.uid, 'campaigns', c.id), { name: c.name || '', updated: c.updated || Date.now(), data: JSON.parse(JSON.stringify(c)) }, base, campOf);
     },
     remove: async id => { if (user) await deleteDoc(doc(db, 'users', user.uid, 'campaigns', id)); }
   },
@@ -181,9 +208,9 @@ window.ECCloud = {
   items: {
     onChange: fn => { itemListeners.push(fn); fn(itemList); },
     synced: () => itemSynced,
-    save: async it => {
+    save: async (it, base) => {
       if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
-      await setDoc(doc(db, 'users', user.uid, 'items', it.id), itemDoc(it));
+      await guardedSet(doc(db, 'users', user.uid, 'items', it.id), itemDoc(it), base, itemOf);
     },
     saveMany: async (list, onProgress) => {
       if (!user || !friend) throw new Error('Only friends can store magic items in the cloud.');
@@ -202,16 +229,16 @@ window.dispatchEvent(new Event('ec-cloud-ready'));
 function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR && CR[i]) ? CR[i][0] : '?'; }
 
 // Writes a monster to the cloud (a new id if id is empty) and returns its id
-async function writeMonster(data, id, updated) {
+async function writeMonster(data, id, updated, base) {
   const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), source: data.source || '', data, updated: updated || Date.now() };
   const col = collection(db, 'users', user.uid, 'monsters');
   id = id || doc(col).id;
   const existing = monsters.find(m => m.id === id);
-  if (existing?.shareId) {   // the share link always shows the latest version
-    rec.shareId = existing.shareId;
-    await setDoc(doc(db, 'shared', existing.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
+  if (existing?.shareId) rec.shareId = existing.shareId;
+  await guardedSet(doc(col, id), rec, base, s => ({ id: s.id, ...s.data() }));
+  if (rec.shareId) {   // the share link always shows the latest version
+    await setDoc(doc(db, 'shared', rec.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
   }
-  await setDoc(doc(col, id), rec);
   return id;
 }
 

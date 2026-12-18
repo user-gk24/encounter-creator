@@ -187,7 +187,7 @@
       gh.appendChild(ob);
       gh.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }, 'ghost del'));
       if (cx.where === 'local' && cloudOK()) gh.appendChild(btn('To cloud', 'Move this campaign to the cloud', function () { ECCampaigns.moveToCloud(c.id).then(function () { msg('Campaign moved to the cloud.'); }, function (e) { alert('Could not move: ' + e.message); }); }, 'ghost del'));
-      gh.appendChild(btn('Delete', 'Delete this campaign (its sessions are kept)', function () { deleteCamp(c, ss); }, 'ghost del'));
+      gh.appendChild(btn('Delete', 'Delete this campaign and its sessions', function () { deleteCamp(c, sessionsOf(c.id)); }, 'ghost del'));
       ul.appendChild(gh);
       if (closed) return;
       var nums = {}; ss.forEach(function (x, i) { nums[x.p.id] = i + 1; });
@@ -217,13 +217,21 @@
   }
   function deletePrep(p, where) {
     if (!confirm('Delete the session prep "' + (p.title || 'Untitled session') + '"? This cannot be undone.')) return;
-    var pics = allImageIds(p);
-    setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, p.id)) ECImages.remove(id); }); }, 0);
-    if (where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
-    else if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.');
-    if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
-    if (p.id) S.clearDraft(p.id);
-    if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
+    dropPreps([{ p: p, where: where }]);
+  }
+  // Deletes session preps with their share links and the pictures no other session uses
+  function dropPreps(list) {
+    var ids = list.map(function (x) { return x.p.id; }), pics = [];
+    list.forEach(function (x) { allImageIds(x.p).forEach(function (id) { if (pics.indexOf(id) < 0) pics.push(id); }); });
+    setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, ids)) ECImages.remove(id); }); }, 0);
+    list.forEach(function (x) {
+      var p = x.p;
+      if (x.where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
+      else if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.');
+      if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
+      if (p.id) S.clearDraft(p.id);
+      if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
+    });
     drawList();
   }
   function moveToCloud(p) {
@@ -463,9 +471,11 @@
   // ---- Images ----
   function imgWhere() { return curWhere === 'cloud' && cloudOK() ? 'cloud' : 'local'; }
   function allImageIds(p) { var s = []; (p.blocks || []).forEach(function (b) { (b.images || []).forEach(function (x) { s.push(x.id); }); }); return s; }
-  function usedElsewhere(id, exceptPrepId) {
-    if (cur && cur.id !== exceptPrepId && allImageIds(cur).indexOf(id) > -1) return true;
-    return allPreps().some(function (x) { return x.p.id !== exceptPrepId && (!cur || x.p.id !== cur.id) && allImageIds(x.p).indexOf(id) > -1; });
+  // except: one session id or a list of them
+  function usedElsewhere(id, except) {
+    var ex = [].concat(except || []);
+    if (cur && ex.indexOf(cur.id) < 0 && allImageIds(cur).indexOf(id) > -1) return true;
+    return allPreps().some(function (x) { return ex.indexOf(x.p.id) < 0 && (!cur || x.p.id !== cur.id) && allImageIds(x.p).indexOf(id) > -1; });
   }
   function addImages(b, files) {
     files = [].filter.call(files || [], function (f) { return /^image\//.test(f.type); });
@@ -855,21 +865,10 @@
     draw(); drawList(); msg('');
   }
   function deleteCamp(c, ss) {
-    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"?'
-      + (ss.length ? '\n\nIts ' + ss.length + ' session' + (ss.length === 1 ? '' : 's')
-        + ' are kept and moved to "No campaign". People and locations of the campaign are copied into them.' : '')
-      + '\n\nThis cannot be undone.')) return;
-    var full = curCamp() && curCamp().id === c.id ? curCamp() : c;
-    ss.forEach(function (x) {
-      var p = x.p === cur ? cur : JSON.parse(JSON.stringify(x.p));
-      p.campaignId = '';
-      // keep what the sessions use from the campaign
-      ['npcs', 'locations'].forEach(function (L) { full[L].forEach(function (n) { if (!p[L].some(function (m) { return m.id === n.id; })) p[L].push(JSON.parse(JSON.stringify(n))); }); });
-      if (p === cur) { schedule(); return; }
-      p.updated = Date.now();
-      if (x.where === 'cloud') S.put(p, 'cloud').catch(function (e) { alert('Could not update a session: ' + e.message); });
-      else S.put(p, 'local').catch(function (e) { alert('Could not update a session: ' + e.message); });
-    });
+    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"'
+      + (ss.length ? ' and its ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + ' (' + ss.map(function (x) { return '"' + (x.p.title || 'Untitled session') + '"'; }).join(', ') + ')' : '')
+      + '?\n\nThis cannot be undone. To keep a session, move it to another campaign or to "— no campaign —" first.')) return;
+    if (ss.length) dropPreps(ss);
     ECCampaigns.remove(c.id).catch(function (e) { alert(e.message); });
     if (campId === c.id) { campId = null; draw(); }
     drawList();
