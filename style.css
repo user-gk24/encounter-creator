@@ -129,6 +129,18 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .offchip{display:inline-block;margin-right:10px;padding:2px 8px;border-radius:10px;background:#8a5a00;color:#fff;font-size:.8rem;vertical-align:middle;cursor:help}
 .offchip[hidden]{display:none}
 @media print{.nudgebar,.offchip{display:none!important}}
+/* Search everything */
+.searchbtn{margin-right:10px;padding:4px 10px}
+.searchdlg{width:min(560px,94vw);max-width:none;padding:12px;align-self:flex-start;margin-top:8vh}
+.searchdlg input{width:100%;box-sizing:border-box;font-size:1.05rem}
+.shits{list-style:none;margin:8px 0 0;padding:0;max-height:60vh;overflow:auto}
+.shits .shead{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:10px 4px 2px}
+.shits .shit{display:flex;gap:10px;align-items:baseline;padding:6px 8px;border-radius:5px;cursor:pointer}
+.shits .shit.on{background:var(--accent);color:var(--accent-ink)}
+.shits .shit .ssub{color:var(--mute);font-size:.85rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.shits .shit.on .ssub{color:inherit;opacity:.85}
+.shits .empty{color:var(--mute);padding:6px 8px}
+.flash{outline:2px solid var(--accent);outline-offset:2px;transition:outline-color 1.5s}
 /* Empty states with next steps */
 .pemptystate p{max-width:60ch;line-height:1.5}
 .emptyacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -149,7 +161,7 @@ legend .pfoldall{margin-left:8px;padding:1px 8px;font-size:.8rem}
 .undobar[hidden]{display:none}
 .undobar .undotext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .undobar button{flex:none}
-@media print{.undobar,.ecdlg{display:none!important}}
+@media print{.undobar,.ecdlg,.searchdlg{display:none!important}}
 
 .draftbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:6px;padding:10px 12px;margin:0 0 14px;font-size:.9rem}
 .draftbar span{flex:1;min-width:200px}

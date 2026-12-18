@@ -443,7 +443,7 @@
       ? 'Nobody yet – add the people the players may meet. In a block, “@Name” links to them.'
       : 'No places yet – add where the session happens. In a block, “@Name” links to them.'));
     arr.forEach(function (n, i) {
-      var row = el('div', K.row);
+      var row = el('div', K.row); row.dataset.id = n.id;
       var folded = isFolded(n.id) && !!n.name.trim();   // an entry without a name is never folded
       var fb = btn(folded ? '▸' : '▾', folded ? 'Show the details of ' + n.name : 'Fold (show only the name)', function () { setFolded([n.id], !folded); draw(); }, 'ghost pfold');
       fb.setAttribute('aria-expanded', String(!folded));
@@ -1637,7 +1637,21 @@
     });
   }
 
-  window.Prep = { sharedView: sharedView, importPreps: importPreps, importCampaigns: importCampaigns, openCampaign: openCamp, campaign: function () { return curCamp(); }, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
+  // Search (ui.js): open a session / campaign by id, show a person / location in the open one
+  function openById(id) {
+    var x = allPreps().filter(function (y) { return y.p.id === id; })[0]; if (!x) return false;
+    openPrep(x.p, x.where); if (window.UI && !UI.visible('prep')) UI.show('prep'); return true;
+  }
+  function reveal(id) {
+    var root;
+    if (cur && mode === 'read') { openE[id] = true; drawRead(); root = $('pRead'); }
+    else { setFolded([id], false); draw(); root = $('pEditor'); }
+    var e = root && root.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    if (!e) return;
+    e.scrollIntoView({ block: 'center' }); e.classList.add('flash');
+    setTimeout(function () { e.classList.remove('flash'); }, 1600);
+  }
+  window.Prep = { list: function () { return allPreps(); }, openById: openById, reveal: reveal, sharedView: sharedView, importPreps: importPreps, importCampaigns: importCampaigns, openCampaign: openCamp, campaign: function () { return curCamp(); }, current: function () { return cur; }, open: openPrep, redraw: draw, save: persistNow, readHtml: function () { return cur ? readHtml(cur) : ''; } };
   if (!cur && !campId) restoreLast();
   draw(); drawList();
 })();

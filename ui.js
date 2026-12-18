@@ -153,6 +153,86 @@
   }
   window.addEventListener('online', online); window.addEventListener('offline', online); online();
 
+  // ---- Search everything (🔍 in the header, Ctrl+K): grouped results, the chosen one opens ----
+  var sdlg = null, sHits = [], sAct = 0;
+  function fold(t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+  function searchAll(q) {
+    var f = fold(q).trim(), groups = [];
+    if (!f) return groups;
+    function hit(t) { return fold(t).indexOf(f) > -1; }
+    function add(title, list) { if (list.length) groups.push({ title: title, list: list }); }
+    var mons = window.Monsters ? Monsters.list() : [];
+    add('Monsters', mons.filter(function (m) { return hit(m.name); }).map(function (m) {
+      return { name: m.name || 'Unnamed monster', sub: m.cr != null && m.cr !== '' ? 'CR ' + m.cr : '', go: function () { Monsters.open(m.id); UI.show('builder'); } };
+    }));
+    var its = window.MagicItems ? MagicItems.list() : [];
+    add('Magic items', its.filter(function (x) { return hit(x.p.name); }).map(function (x) {
+      return { name: x.p.name || 'Unnamed item', sub: [x.p.type, x.p.rarity === 'custom' ? x.p.rarityText : x.p.rarity].filter(Boolean).join(', '), go: function () { MagicItems.open(x.p.id); } };
+    }));
+    var preps = window.Prep && Prep.list ? Prep.list() : [], camps = window.ECCampaigns ? ECCampaigns.list() : [];
+    var cname = {}; camps.forEach(function (x) { cname[x.p.id] = x.p.name || 'Untitled campaign'; });
+    add('Sessions', preps.filter(function (x) { return hit(x.p.title); }).map(function (x) {
+      return { name: x.p.title || 'Untitled session', sub: [x.p.date, cname[x.p.campaignId]].filter(Boolean).join(' · '), go: function () { Prep.openById(x.p.id); } };
+    }));
+    add('Campaigns', camps.filter(function (x) { return hit(x.p.name); }).map(function (x) {
+      return { name: x.p.name || 'Untitled campaign', sub: '', go: function () { Prep.openCampaign(x.p.id); } };
+    }));
+    [['npcs', 'People', 'Unnamed person'], ['locations', 'Places', 'Unnamed location']].forEach(function (k) {
+      var out = [];
+      camps.forEach(function (x) { (x.p[k[0]] || []).forEach(function (n) { if (hit(n.name)) out.push({ name: n.name || k[2], sub: 'campaign “' + cname[x.p.id] + '”', go: function () { Prep.openCampaign(x.p.id); setTimeout(function () { Prep.reveal(n.id); }, 50); } }); }); });
+      preps.forEach(function (x) { (x.p[k[0]] || []).forEach(function (n) { if (hit(n.name)) out.push({ name: n.name || k[2], sub: 'session “' + (x.p.title || 'Untitled session') + '”', go: function () { Prep.openById(x.p.id); setTimeout(function () { Prep.reveal(n.id); }, 50); } }); }); });
+      add(k[1], out);
+    });
+    return groups;
+  }
+  function drawHits() {
+    var q = sdlg.querySelector('input').value, ul = sdlg.querySelector('.shits'), groups = searchAll(q);
+    ul.innerHTML = ''; sHits = [];
+    if (!q.trim()) { ul.appendChild(el('li', 'empty', 'Search monsters, magic items, sessions, campaigns, people and places by name.')); return; }
+    if (!groups.length) { ul.appendChild(el('li', 'empty', 'Nothing found for “' + q.trim() + '”.')); return; }
+    groups.forEach(function (g) {
+      ul.appendChild(el('li', 'shead', g.title + ' (' + g.list.length + ')'));
+      g.list.slice(0, 8).forEach(function (h) {
+        var i = sHits.length, li = el('li', 'shit'); li.setAttribute('role', 'option'); li.id = 'shit' + i;
+        li.appendChild(el('b', '', h.name)); if (h.sub) li.appendChild(el('span', 'ssub', h.sub));
+        li.onmousemove = function () { if (sAct !== i) { sAct = i; mark(); } };
+        li.onclick = function () { pick(i); };
+        ul.appendChild(li); sHits.push(h);
+      });
+      if (g.list.length > 8) ul.appendChild(el('li', 'empty smore', (g.list.length - 8) + ' more – type more of the name.'));
+    });
+    sAct = 0; mark();
+  }
+  function mark() {
+    [].forEach.call(sdlg.querySelectorAll('.shit'), function (li, i) { li.classList.toggle('on', i === sAct); li.setAttribute('aria-selected', String(i === sAct)); });
+    var on = sdlg.querySelector('.shit.on'); if (on) { on.scrollIntoView({ block: 'nearest' }); sdlg.querySelector('input').setAttribute('aria-activedescendant', on.id); }
+  }
+  function pick(i) { var h = sHits[i]; if (!h) return; sdlg.close(); try { h.go(); } catch (e) { console.warn('Search: could not open', e); } }
+  function openSearch() {
+    if (!sdlg) {
+      sdlg = el('dialog', 'cdialog searchdlg'); sdlg.setAttribute('aria-label', 'Search everything');
+      var inp = el('input'); inp.type = 'text'; inp.placeholder = 'Search everything …'; inp.setAttribute('aria-label', 'Search everything');
+      inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-controls', 'shits');
+      var ul = el('ul', 'shits'); ul.id = 'shits'; ul.setAttribute('role', 'listbox');
+      sdlg.appendChild(inp); sdlg.appendChild(ul);
+      inp.addEventListener('input', drawHits);
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); if (sHits.length) { sAct = (sAct + 1) % sHits.length; mark(); } }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); if (sHits.length) { sAct = (sAct - 1 + sHits.length) % sHits.length; mark(); } }
+        else if (e.key === 'Enter') { e.preventDefault(); pick(sAct); }
+        else if (e.key === 'Escape') { e.preventDefault(); sdlg.close(); }
+      });
+      sdlg.addEventListener('click', function (e) { if (e.target === sdlg) sdlg.close(); });
+      document.body.appendChild(sdlg);
+    }
+    if (!sdlg.open) sdlg.showModal();
+    var i = sdlg.querySelector('input'); i.select(); i.focus(); drawHits();
+  }
+  if ($('searchBtn')) $('searchBtn').onclick = openSearch;
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openSearch(); }
+  });
+
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
   function openDrawer() {
