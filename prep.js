@@ -17,6 +17,30 @@
                 loc: { list: 'locations', label: 'Locations', one: 'location', cls: 'plocs', row: 'ploc', ph: 'What it looks like, who is there …' } };
   // Whose people/locations are used: a session (own + its campaign's) or a campaign
   var ctx = null, campId = null;
+  // ---- Encounter difficulty (2024 rules: XP budget per character, Low / Moderate / High) ----
+  var BUDGET = [null, [50, 75, 100], [100, 150, 200], [150, 225, 400], [250, 375, 500], [500, 750, 1100], [600, 1000, 1400], [750, 1300, 1700],
+    [1000, 1700, 2100], [1300, 2000, 2600], [1600, 2300, 3100], [1900, 2900, 4100], [2200, 3700, 4700], [2600, 4200, 5400], [2900, 4900, 6200],
+    [3300, 5400, 7800], [3800, 6100, 9800], [4500, 7200, 11700], [5000, 8700, 14200], [5500, 10700, 17200], [6400, 13200, 22000]];
+  function blockXp(b) { var t = 0; b.monsters.forEach(function (m) { t += xpOf(m.data) * m.count; }); return t; }
+  // -> { label, cls, budgets: [low, moderate, high] } or null (no party entered / no monsters)
+  function difficulty(xp, n, lvl) {
+    n = Number(n) || 0; lvl = Number(lvl) || 0;
+    if (!xp || n < 1 || lvl < 1 || lvl > 20) return null;
+    var bu = BUDGET[lvl].map(function (v) { return v * n; });
+    var r = xp <= bu[0] ? ['Low', 'dlow'] : xp <= bu[1] ? ['Moderate', 'dmod'] : xp <= bu[2] ? ['High', 'dhigh'] : ['Above High – could be deadly', 'ddead'];
+    return { label: r[0], cls: r[1], budgets: bu };
+  }
+  // The party for the difficulty: entered once per session; the first time taken from the campaign's party list
+  function partyOf(p) {
+    if (p.partyN == null && p.partyLvl == null) {
+      var c = campOfPrep(p), pcs = c && c.showParty ? c.party.filter(function (m) { return m.name.trim() || m.cls.trim(); }) : [];
+      if (pcs.length) {
+        var lv = pcs.map(function (m) { var x = /(\d{1,2})/.exec(m.cls); return x ? +x[1] : 0; }).filter(function (v) { return v >= 1 && v <= 20; });
+        p.partyN = pcs.length; p.partyLvl = lv.length ? Math.round(lv.reduce(function (a, v) { return a + v; }, 0) / lv.length) : '';
+      }
+    }
+    return { n: p.partyN || '', lvl: p.partyLvl || '' };
+  }
   function campOfPrep(p) { if (!p || !p.campaignId || !window.ECCampaigns) return null; var x = ECCampaigns.find(p.campaignId); return x ? x.p : null; }
   // for Undo: is this session / campaign still the open one?
   function isOpen(o) { return function () { return !!o && (o === cur || o === curCamp()); }; }
@@ -350,7 +374,33 @@
     if (Math.abs(window.scrollY - wy) > 1) window.scrollTo(window.scrollX, wy);
     var ns = root.querySelector('.pside'); if (ns && ss) ns.scrollTop = ss;
   }
+  // Difficulty line of a combat block: party size + level (shared by all blocks of the session) and the result
+  var diffEls = [];
+  function updDiffs() {
+    diffEls.forEach(function (x) {
+      var pa = partyOf(cur), d = difficulty(blockXp(x.b), pa.n, pa.lvl), o = x.el.querySelector('.pdiffout');
+      o.className = 'pdiffout' + (d ? ' ' + d.cls : '');
+      o.textContent = !blockXp(x.b) ? '' : !d ? 'Enter the party to see how hard it is.'
+        : d.label + ' (budget: Low ' + d.budgets[0].toLocaleString('en-US') + ' · Moderate ' + d.budgets[1].toLocaleString('en-US') + ' · High ' + d.budgets[2].toLocaleString('en-US') + ' XP)';
+    });
+  }
+  function diffRow(b) {
+    var row = el('div', 'pdiff'), pa = partyOf(cur);
+    function num(v, min, max, label, key) {
+      var i = el('input', 'pdiffn'); i.type = 'number'; i.min = min; i.max = max; i.value = v; i.setAttribute('aria-label', label); i.title = label;
+      i.addEventListener('input', function () { var x = Math.round(Number(i.value)); cur[key] = i.value === '' ? '' : Math.max(min, Math.min(max, x || min)); schedule(); updDiffs(); });
+      return i;
+    }
+    row.appendChild(el('span', 'k', 'Difficulty for'));
+    row.appendChild(num(pa.n, 1, 12, 'Number of characters', 'partyN'));
+    row.appendChild(document.createTextNode(' characters of level '));
+    row.appendChild(num(pa.lvl, 1, 20, 'Character level', 'partyLvl'));
+    row.appendChild(el('span', 'pdiffout'));
+    diffEls.push({ b: b, el: row });
+    return row;
+  }
   function drawNow() {
+    diffEls = [];   // filled again by the combat blocks drawn now
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
     if (campId) return drawCamp(root, sy);
@@ -990,8 +1040,8 @@
     if (!b.monsters.length) ul.appendChild(el('li', 'empty', 'No monsters yet – add some below.'));
     sec.appendChild(ul);
     var tot = el('div', 'ptotal');
-    function updTotal() { var t = 0, n = 0; b.monsters.forEach(function (m) { t += xpOf(m.data) * m.count; n += m.count; }); tot.textContent = n ? n + ' monster' + (n === 1 ? '' : 's') + ' · ' + t.toLocaleString('en-US') + ' XP total' : ''; }
-    updTotal(); sec.appendChild(tot);
+    function updTotal() { var t = 0, n = 0; b.monsters.forEach(function (m) { t += xpOf(m.data) * m.count; n += m.count; }); tot.textContent = n ? n + ' monster' + (n === 1 ? '' : 's') + ' · ' + t.toLocaleString('en-US') + ' XP total' : ''; updDiffs(); }
+    sec.appendChild(tot); sec.appendChild(diffRow(b)); updTotal();
     // Add monsters: search your list, or take the builder monster
     var addRow = el('div', 'paddmon');
     var wrap = el('div', 'vpick'); var s = el('input', 'pmsearch'); s.placeholder = '+ Add from my monsters…'; s.setAttribute('aria-label', 'Add a monster'); s.autocomplete = 'off';
@@ -1114,7 +1164,9 @@
           return '<li><button type="button" class="rmon" data-b="' + i + '" data-m="' + j + '" title="Show stat block">' + m.count + '× ' + esc(m.name) + '</button>'
             + ' <span>CR ' + crOf(m.data) + ', ' + xpOf(m.data).toLocaleString('en-US') + ' XP each</span></li>';
         }).join('') + '</ul>';
-        h += '<p class="rtot"><b class="k">Encounter</b> ' + t.toLocaleString('en-US') + ' XP total</p>';
+        var pa = partyOf(p), df = difficulty(t, pa.n, pa.lvl);
+        h += '<p class="rtot"><b class="k">Encounter</b> ' + t.toLocaleString('en-US') + ' XP total'
+          + (df ? ' · <span class="rdiff ' + df.cls + '">' + esc(df.label) + '</span> for ' + pa.n + ' character' + (pa.n == 1 ? '' : 's') + ' of level ' + pa.lvl : '') + '</p>';
       }
       var lootP = [coinStr(b.coins)].concat(lootTexts(b)).filter(Boolean);
       if (lootP.length || b.items.length) h += '<p class="rloot"><b class="k">Loot</b> ' + esc(lootP.join(' · ')) + '</p>';
