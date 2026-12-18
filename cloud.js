@@ -48,7 +48,7 @@ async function requestAccess(u) {
   const name = u.displayName || '', email = u.email || '';
   await setDoc(ref, { name, email, status: 'pending', created: serverTimestamp() });
   msg('Your request is waiting for approval.');
-  popup('Sorry, only friends can store encounters. A request has been sent to the owner – once approved, you can save your monsters here.');
+  popup('Only friends can save in the cloud. A request has been sent to the owner – once approved, your monsters, sessions, campaigns and magic items are saved in the cloud and on every device.');
   if (ntfyTopic) {
     fetch('https://ntfy.sh/' + encodeURIComponent(ntfyTopic), { method: 'POST', body: 'New request: ' + (name || 'Unknown') + ' (' + email + ')' }).catch(() => {});
   }
@@ -249,7 +249,7 @@ async function writeMonster(data, id, updated, base) {
 // Saving the monster again updates the shared copy, so the link always shows the latest version.
 function shareUrl(id) { return location.origin + location.pathname + '?share=' + id; }
 async function share(m) {
-  if (!friend) { popup('Sorry, only friends can store encounters.'); return; }
+  if (!friend) { popup('Only friends can share and save in the cloud.'); return; }
   const shareId = m.shareId || doc(collection(db, 'shared')).id;
   await setDoc(doc(db, 'shared', shareId), { owner: user.uid, name: m.name || 'Unnamed', cr: m.cr || '?', data: m.data, updated: serverTimestamp() });
   if (!m.shareId) await setDoc(doc(db, 'users', user.uid, 'monsters', m.id), { shareId }, { merge: true });
@@ -358,7 +358,7 @@ onAuthStateChanged(auth, u => {
   itemList = []; itemSynced = false; notifyItems();
   campList = []; campSynced = false; notifyCamps();
   monSynced = false;
-  if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in (top right) to keep your monsters in the cloud on every device. Until then they are saved in this browser.'); return; }
+  if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in (top right) to keep your monsters, sessions, campaigns and magic items in the cloud on every device. Until then everything is saved in this browser.'); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
   $('cloudLogout').title = 'Logged in as ' + (u.displayName || u.email);
@@ -373,9 +373,9 @@ onAuthStateChanged(auth, u => {
       if (!snap.exists() && snap.metadata.fromCache) return;
       if (snap.exists() === friend && checked) return;
       setFriend(snap.exists());
-      if (snap.exists()) { if (checked) msg('You have been approved – you can now save monsters.'); }
+      if (snap.exists()) { if (checked) msg('You have been approved – everything you make is now saved in the cloud.'); }
       else if (!checked) requestAccess(u).catch(e => msg('Could not send request: ' + e.message));
-      else msg('Sorry, only friends can store encounters.');
+      else msg('Only friends can save in the cloud – until you are approved, everything is saved in this browser.');
       checked = true;
     }, e => msg('Could not check access: ' + e.message)));
   }

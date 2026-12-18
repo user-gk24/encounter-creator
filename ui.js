@@ -4,11 +4,11 @@
   var TABS = ['builder', 'viewer', 'prep', 'items', 'friends'], SPLIT = ['builder', 'viewer', 'prep', 'items'];
   var NAMES = { builder: 'Builder', viewer: 'Viewer', prep: 'Session Prep', items: 'Magic Items', friends: 'Friends' };
   var HINTS = {
-    builder: 'Fill in the form and the stat block updates as you type.',
-    viewer: 'Show several stat blocks at once.',
-    prep: 'Plan your session: scenes, encounters, riddles and people.',
+    builder: 'Build monsters – the stat block updates as you type. Everything saves by itself.',
+    viewer: 'Show several monsters and magic items side by side.',
+    prep: 'Plan sessions and campaigns: scenes, encounters, riddles, people, places and loot.',
     items: 'Create magic items in the 2024 style.',
-    friends: 'Approve who may save monsters.'
+    friends: 'Approve who may save in the cloud.'
   };
   var body = document.body, ws = $('ws');
   var panes = { builder: $('view-builder'), viewer: $('view-viewer'), prep: $('view-prep'), items: $('view-items'), friends: $('view-friends') };

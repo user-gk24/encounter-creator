@@ -1,10 +1,9 @@
 // My monsters: the list in the builder and saving of the monster in the form.
 // Like magic items and session preps: in the cloud for friends, in this browser otherwise,
-// saved shortly after every change (if Auto-save is on) with the same safety rules (store.js).
+// saved shortly after every change with the same safety rules (store.js).
 // An entry: { id, name, cr, source, shareId, data (the stat block), updated }
 (function () {
   var $ = function (i) { return document.getElementById(i); };
-  function enabled() { return !window.AutoSave || window.AutoSave.enabled(); }
   function crLabel(d) { var i = Number(d && d.details && d.details.cr); return CR[i] ? CR[i][0] : '?'; }
   function updatedMs(u) { return typeof u === 'number' ? u : (u && u.toMillis ? u.toMillis() : (u && u.seconds ? u.seconds * 1000 : 0)); }
   function normalize(m) {
@@ -24,7 +23,7 @@
   var S = ECStore.create({
     key: 'ec-monsters', draftKey: 'ec-monster-drafts', field: 'monster', titleKey: 'name', untitled: 'Unnamed monster', lastKey: 'ec-monster-last',
     cloud: function () { return window.ECCloud && window.ECCloud.monsters; },
-    normalize: normalize, auto: enabled,
+    normalize: normalize,
     setTitle: function (p, t) { p.name = t; p.data.basic.name = t; },
     getCur: function () { return cur; }, setCur: function (p) { cur = p; },
     getWhere: function () { return curWhere; }, setWhere: function (w) { curWhere = w; },
@@ -55,19 +54,14 @@
     }
     cur.data = d; cur.name = d.basic.name || ''; cur.cr = crLabel(d); cur.source = d.source || '';
     S.changed();
-    if (!enabled()) setStatus('Unsaved changes – click “Save”', 'warn');
     drawListSoon();
   }
   $('f').addEventListener('input', fromForm);
   $('f').addEventListener('change', fromForm);
   function toForm() { loading = true; try { rawImport(cur ? cur.data : EMPTY); } finally { loading = false; } }
 
-  // Before another monster is shown: save the current one (or ask, if Auto-save is off)
-  function beforeSwitch() {
-    if (!S.pending()) return true;
-    if (enabled()) { S.persist(); return true; }
-    return confirm('Discard the unsaved changes to "' + ((cur && cur.name) || 'Unnamed monster') + '"?');
-  }
+  // Before another monster is shown: save the current one
+  function beforeSwitch() { if (S.pending()) S.persist(); return true; }
   function openEntry(x) {
     if (!beforeSwitch()) return false;
     cur = normalize(JSON.parse(JSON.stringify(x.p))); curWhere = x.where;
@@ -179,14 +173,8 @@
     b.appendChild(btn('Print', 'Print the stat block', function () { UI.print('builder'); }));
     b.appendChild(btn('Add to viewer', 'Show this monster in the viewer', function () { toViewer(); }));
     b.appendChild(btn('Duplicate', 'Make a copy of this monster', duplicate));
-    var sv = btn('Save', 'Save now (Auto-save is off)', function () { saveNow(); }, ''); sv.id = 'mSave'; sv.hidden = enabled(); b.appendChild(sv);
     var st = S.status(), wh = el('span', 'pwhere ' + st[1], cur ? st[0] : 'New monster – saved as soon as you enter something'); wh.id = 'mWhere'; b.appendChild(wh);
   }
-  function saveNow() {
-    if (!cur) { var d = collectJSON(); if (formEmpty(d)) return; saveAsNew(d); return; }
-    S.changed(); S.persist();
-  }
-  window.addEventListener('ec-autosave', function () { var sv = $('mSave'); if (sv) sv.hidden = enabled(); if (enabled() && S.pending()) S.persist(); });
   // The monster in the form as a viewer card: the saved one (stays up to date) or a fixed copy
   function current() {
     var d = collectJSON(), saved = !!cur && !S.pending() && all().some(function (x) { return x.p.id === cur.id; });
@@ -194,7 +182,7 @@
   }
   function toViewer() {
     if (!window.Viewer) return;
-    if (S.pending() && enabled()) S.persist();
+    if (S.pending()) S.persist();
     var c = current();
     window.Viewer.add(c.saved ? { src: 'cloud', id: c.id, name: c.name, data: c.data } : { src: 'builder', name: c.name, data: c.data });
     if (window.UI) UI.show('viewer', 'builder');
