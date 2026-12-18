@@ -43,7 +43,13 @@
 
   // ---- Data ----
   function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), campaignId: '', title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
-  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], items: [], riddle: { solution: '', hints: [] }, story: [] }; }
+  // ---- Loot: coins, plain items ("2 × Shield") and magic items ----
+  var COINS = [['cp', 'CP', 'Copper'], ['sp', 'SP', 'Silver'], ['gp', 'GP', 'Gold'], ['pp', 'PP', 'Platinum']];
+  function coinStr(cn) { return ['pp', 'gp', 'sp', 'cp'].filter(function (k) { return cn && cn[k] > 0; }).map(function (k) { return cn[k].toLocaleString('en-US') + ' ' + k; }).join(', '); }
+  function coinSum(blocks) { var t = { cp: 0, sp: 0, gp: 0, pp: 0 }; (blocks || []).forEach(function (b) { COINS.forEach(function (k) { t[k[0]] += (b.coins && b.coins[k[0]]) || 0; }); }); return t; }
+  function lootLine(x) { return (x.qty > 1 ? x.qty + ' × ' : '') + x.text.trim(); }
+  function lootTexts(b) { return (b.loot || []).filter(function (x) { return x.text.trim(); }).map(lootLine); }
+  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], items: [], coins: { cp: 0, sp: 0, gp: 0, pp: 0 }, loot: [], riddle: { solution: '', hints: [] }, story: [] }; }
   function normalize(p) {
     p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
     p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
@@ -55,6 +61,8 @@
       b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; x.size = ['s', 'm', 'l', 'full'].indexOf(x.size) > -1 ? x.size : 'm'; });
       b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
       b.items = (b.items || []).filter(function (x) { return x && x.data; });
+      b.coins = b.coins || {}; COINS.forEach(function (k) { b.coins[k[0]] = Math.max(0, Math.floor(Number(b.coins[k[0]]) || 0)); });
+      b.loot = (b.loot || []).filter(Boolean).map(function (x) { return { text: String(x.text == null ? '' : x.text), qty: Math.max(1, Math.floor(Number(x.qty) || 1)) }; });
       b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
       // Old free-text locations become entries of the location list
       if (b.location && !b.locationId) {
@@ -448,7 +456,7 @@
     top.appendChild(btn('Duplicate', 'Duplicate block', function () { var c = JSON.parse(JSON.stringify(b)); c.id = newId(); cur.blocks.splice(i + 1, 0, c); changed(true); }));
     top.appendChild(btn(collapsed[b.id] ? 'Expand' : 'Collapse', 'Show or hide the details', function () { collapsed[b.id] = !collapsed[b.id]; draw(); }));
     top.appendChild(removeBtn('block', function () {
-      return !!(b.title.trim() || b.description.trim() || b.locationId || b.locationNote.trim() || b.images.length || b.monsters.length || b.items.length
+      return !!(b.title.trim() || b.description.trim() || b.locationId || b.locationNote.trim() || b.images.length || b.monsters.length || b.items.length || lootTexts(b).length || !!coinStr(b.coins)
         || b.story.length || b.riddle.solution.trim() || b.riddle.hints.some(function (x) { return String(x).trim(); }));
     }, function () { cur.blocks.splice(i, 1); changed(true); }));
     box.appendChild(top);
@@ -556,7 +564,42 @@
   window.addEventListener('ec-style', function () { [].forEach.call($('pEditor').querySelectorAll('.sb'), function (d) { if (d._get) fillCard(d); }); });
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
   function drawLoot(b) {
-    var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Magic items (loot)'));
+    var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Loot'));
+    // Coins: − / + or type a number
+    var cr = el('div', 'pcoins');
+    COINS.forEach(function (k) {
+      var box = el('div', 'pcoin'), lab = el('span', 'pcoinl', k[1]); lab.title = k[2];
+      var inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.value = b.coins[k[0]]; inp.setAttribute('aria-label', k[2] + ' pieces');
+      function set(v) { v = Math.max(0, Math.floor(Number(v) || 0)); b.coins[k[0]] = v; if (String(inp.value) !== String(v)) inp.value = v; schedule(); }
+      inp.oninput = function () { if (inp.value !== '') set(inp.value); };
+      inp.onchange = function () { set(inp.value); };
+      var mi = btn('−', 'One ' + k[2].toLowerCase() + ' less', function () { set(b.coins[k[0]] - 1); }, 'ghost pcoinb');
+      var pl = btn('+', 'One ' + k[2].toLowerCase() + ' more', function () { set(b.coins[k[0]] + 1); }, 'ghost pcoinb');
+      box.appendChild(lab); box.appendChild(mi); box.appendChild(inp); box.appendChild(pl); cr.appendChild(box);
+    });
+    sec.appendChild(cr);
+    // Plain items: quantity + text
+    b.loot.forEach(function (x, i) {
+      var row = el('div', 'plootrow');
+      var q = el('input', 'plootq'); q.type = 'number'; q.min = '1'; q.step = '1'; q.value = x.qty; q.setAttribute('aria-label', 'Quantity');
+      q.oninput = function () { if (q.value !== '') { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); schedule(); } };
+      q.onchange = function () { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); q.value = x.qty; schedule(); };
+      row.appendChild(q); row.appendChild(el('span', 'x', '×'));
+      var t = el('input', 'ploott'); t.placeholder = 'e.g. Shield'; t.setAttribute('aria-label', 'Item'); t.value = x.text;
+      t.oninput = function () { x.text = t.value; schedule(); };
+      t.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addLoot(); } };
+      row.appendChild(t);
+      row.appendChild(btn('▲', 'Move up', function () { move(b.loot, i, -1); }));
+      row.appendChild(btn('▼', 'Move down', function () { move(b.loot, i, 1); }));
+      row.appendChild(removeBtn('item', function () { return !!x.text.trim(); }, function () { b.loot.splice(i, 1); changed(true); }));
+      sec.appendChild(row);
+    });
+    function addLoot() {
+      b.loot.push({ text: '', qty: 1 }); changed(true);
+      var r = $('pEditor').querySelectorAll('[data-block="' + b.id + '"] .ploott'); if (r.length) r[r.length - 1].focus();
+    }
+    sec.appendChild(btn('+ Item', 'Add an item (plain text, e.g. Shield)', addLoot, 'ghost addsub'));
+    sec.appendChild(el('div', 'pf', 'Magic items'));
     if (b.items.length) {
       var ul = el('ul', 'pmons');
       b.items.forEach(function (x, i) {
@@ -717,6 +760,8 @@
     var cmp = inCamp ? null : campOfPrep(p);
     var h = inCamp ? '' : '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date || cmp ? '<div class="sub">' + esc([cmp ? (cmp.name || 'Untitled campaign') : '', p.date].filter(Boolean).join(' · ')) + '</div>' : '');
     if (p.notes) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';
+    var tot = coinStr(coinSum(p.blocks));
+    if (tot) h += '<p class="rlootsum"><b class="k">Session loot</b> ' + esc(tot) + '</p>';
     p.blocks.forEach(function (b, i) {
       h += '<details class="rblock" data-type="' + esc(b.type) + '" data-bid="' + esc(b.id) + '"' + (openB[b.id] ? ' open' : '') + '><summary><h3><span class="rtype">' + esc(typeName(b)) + '</span> ' + (i + 1) + '. ' + esc(b.title || 'Untitled') + '</h3></summary><div class="rbody">';
       h += locHtml(b);
@@ -736,8 +781,10 @@
         }).join('') + '</ul>';
         h += '<p class="rtot"><b class="k">Encounter</b> ' + t.toLocaleString('en-US') + ' XP total</p>';
       }
+      var lootP = [coinStr(b.coins)].concat(lootTexts(b)).filter(Boolean);
+      if (lootP.length || b.items.length) h += '<p class="rloot"><b class="k">Loot</b> ' + esc(lootP.join(' · ')) + '</p>';
       if (b.items.length) {
-        h += '<p class="rloot"><b class="k">Magic items</b></p><ul class="rmons">' + b.items.map(function (x, j) {
+        h += '<ul class="rmons">' + b.items.map(function (x, j) {
           var d = itemNow(x);
           return '<li><button type="button" class="rmon rit" data-b="' + i + '" data-i="' + j + '" title="Show item">' + esc(d.name || 'Unnamed item') + '</button>'
             + ' <span>' + esc(itemInfo(d)) + '</span></li>';
@@ -878,11 +925,14 @@
   function lootOf(c) {
     var out = [];
     sessionsOf(c.id).forEach(function (x, i) {
-      var its = []; x.p.blocks.forEach(function (b) { (b.items || []).forEach(function (it) { its.push(itemNow(it)); }); });
-      if (its.length) out.push({ n: i + 1, p: x.p, items: its });
+      var its = [], txt = [];
+      x.p.blocks.forEach(function (b) { (b.items || []).forEach(function (it) { its.push(itemNow(it)); }); txt = txt.concat(lootTexts(b)); });
+      var cs = coinSum(x.p.blocks), parts = [coinStr(cs)].concat(txt).concat(its.map(function (d) { return d.name || 'Unnamed item'; })).filter(Boolean);
+      if (parts.length) out.push({ n: i + 1, p: x.p, items: its, coins: cs, text: parts.join(' · ') });
     });
     return out;
   }
+  function lootTotal(lo) { var t = { cp: 0, sp: 0, gp: 0, pp: 0 }; lo.forEach(function (l) { COINS.forEach(function (k) { t[k[0]] += l.coins[k[0]]; }); }); return coinStr(t); }
   function campReadHtml(c) {
     var ss = sessionsOf(c.id), h = '<h2>' + esc(c.name || 'Untitled campaign') + '</h2><div class="sub">Campaign · ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + '</div>';
     var prev = ctx; ctx = c;
@@ -895,9 +945,8 @@
     if (c.showLoot) {
       var lo = lootOf(c);
       h += '<h3 class="rch">Loot</h3>' + (lo.length ? '<ul class="rloot2">' + lo.map(function (l) {
-        return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> '
-          + l.items.map(function (d) { return esc(d.name || 'Unnamed item'); }).join(', ') + '</li>';
-      }).join('') + '</ul>' : '<p class="rempty">No magic items in the sessions yet.</p>');
+        return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> ' + esc(l.text) + '</li>';
+      }).join('') + '</ul>' + (lootTotal(lo) ? '<p class="rlootsum"><b class="k">All coins</b> ' + esc(lootTotal(lo)) + '</p>' : '') : '<p class="rempty">No loot in the sessions yet.</p>');
     }
     ctx = prev;
     h += '<h3 class="rch">Sessions</h3>';
@@ -971,12 +1020,13 @@
     // Loot overview (optional)
     var fl = el('fieldset', 'ploots'); fl.appendChild(el('legend', '', 'Loot overview'));
     var lc = el('label', 'chk'), lcb = el('input'); lcb.type = 'checkbox'; lcb.checked = c.showLoot; lcb.onchange = function () { c.showLoot = lcb.checked; campChanged(true); };
-    lc.appendChild(lcb); lc.appendChild(document.createTextNode(' Show which magic items appear in which session')); fl.appendChild(lc);
+    lc.appendChild(lcb); lc.appendChild(document.createTextNode(' Show the loot of each session (coins, items, magic items) and all coins together')); fl.appendChild(lc);
     if (c.showLoot) {
       var lo = lootOf(c), lu = el('ul', 'pmons');
-      lo.forEach(function (l) { var li = el('li'); li.appendChild(el('b', '', l.n + '. ' + (l.p.title || 'Untitled session') + ': ')); li.appendChild(el('span', '', l.items.map(function (d) { return d.name || 'Unnamed item'; }).join(', '))); lu.appendChild(li); });
-      if (!lo.length) lu.appendChild(el('li', 'empty', 'No magic items in the sessions yet – add them as loot in a block.'));
+      lo.forEach(function (l) { var li = el('li'); li.appendChild(el('b', '', l.n + '. ' + (l.p.title || 'Untitled session') + ': ')); li.appendChild(el('span', '', l.text)); lu.appendChild(li); });
+      if (!lo.length) lu.appendChild(el('li', 'empty', 'No loot in the sessions yet – add it in a block.'));
       fl.appendChild(lu);
+      if (lootTotal(lo)) fl.appendChild(el('p', 'rlootsum', 'All coins: ' + lootTotal(lo)));
     }
     main.appendChild(fl);
     side.appendChild(drawListEditor('npc', c, campChanged)); side.appendChild(drawListEditor('loc', c, campChanged));
