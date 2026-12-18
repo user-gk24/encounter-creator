@@ -1,0 +1,32 @@
+{
+  "format": "EncounterCreatorSessionPrep",
+  "version": 1,
+  "id": "i0vjywzn71bc",
+  "campaignId": "mdt173hb711s",
+  "title": "Arrival",
+  "date": "2026-11-02",
+  "notes": "",
+  "npcs": [],
+  "locations": [],
+  "blocks": [
+    {
+      "id": "8czbpqu571bc",
+      "type": "story",
+      "customType": "",
+      "title": "",
+      "location": "",
+      "locationId": "",
+      "locationName": "",
+      "locationNote": "",
+      "description": "",
+      "images": [],
+      "monsters": [],
+      "items": [],
+      "riddle": {
+        "solution": "",
+        "hints": []
+      },
+      "story": []
+    }
+  ]
+}

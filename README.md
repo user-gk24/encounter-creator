@@ -107,26 +107,30 @@ The app is plain HTML, CSS and JavaScript. It has no build step, no package mana
 
    Without Firebase, everything still works and is saved in the browser.
 4. When you change a script or style file, raise every `?v=` value in `index.html`, keeping the `YYYYMMDD` + letter format. This makes browsers load the new files, and the menu shows the version from it.
+5. When you change how something is saved, raise its number in `schema.js` and add an upgrade there, so that older data still opens.
+6. To check a change, run the browser tests (see [tests/README.md](tests/README.md)).
 
 ### Project structure
 
 | File | What it does |
 |---|---|
 | `index.html`, `style.css`, `fonts.css` | Page and layout |
-| `shared.js` | Small helpers, in-page dialogs, the Undo bar |
+| `shared.js` | Small helpers, dialogs inside the page, the Undo bar |
+| `schema.js` | The data formats: defaults of sessions, blocks, people, places and campaigns, and the data version |
 | `store.js` | Safe saving: drafts, browser / cloud, conflicts |
 | `app.js` | The stat block form and rendering |
 | `monsters.js` | The monster list and saving monsters |
 | `viewer.js` | The Viewer |
 | `images.js` | Pictures for Session Prep |
 | `campaigns.js` | Campaign data |
-| `prep.js` | Session Prep and campaign pages |
+| `prep-data.js` … `prep.js` | Session Prep, in eight files that share their parts through `window.ECPrep`: data, saving, the list (with templates), people and places, the editor, read mode, the campaign page, and `prep.js` (export, share, import, versions; starts it) |
 | `items.js` | Magic items |
 | `ui.js` | Tabs, menu, split screen, theme, search, printing |
 | `formats.js` | JSON import (also SRD 5.2) |
 | `dice.js` | Dice rolls in stat blocks |
 | `cloud.js` | Google login, Firestore, sharing, friends |
 | `recover.html` | Finds lost session preps in browser storage |
+| `tests/` | Browser tests, see [tests/README.md](tests/README.md) |
 
 The scripts are classic scripts and must stay in the order they appear in `index.html`.
 

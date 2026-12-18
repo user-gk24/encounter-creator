@@ -1,0 +1,64 @@
+{
+  "format": "EncounterCreatorStatBlock",
+  "version": 2,
+  "basic": {
+    "swarm": "",
+    "name": "Goblin Boss",
+    "size": "Medium",
+    "type": "fey",
+    "subtype": "",
+    "alignment": "",
+    "initiative": "",
+    "ac": "17 (chain shirt, shield)",
+    "speed": "30 ft.",
+    "hitdie": "",
+    "hpcustom": ""
+  },
+  "abilities": {
+    "str": "10",
+    "dex": "14",
+    "con": "10",
+    "int": "10",
+    "wis": "8",
+    "cha": "10"
+  },
+  "details": {
+    "saves": [],
+    "skills": [],
+    "vulnerabilities": [],
+    "resistances": [],
+    "immunities": [],
+    "conditionImmunities": [],
+    "senses": "",
+    "languages": "",
+    "cr": "4",
+    "expertise": [],
+    "saveCustom": {},
+    "skillCustom": {},
+    "gear": "",
+    "xpLair": "",
+    "incomplete": false
+  },
+  "sections": {
+    "traits": {
+      "intro": null,
+      "entries": []
+    },
+    "actions": {
+      "intro": null,
+      "entries": []
+    },
+    "bonus": {
+      "intro": null,
+      "entries": []
+    },
+    "reactions": {
+      "intro": null,
+      "entries": []
+    },
+    "legendary": {
+      "intro": "",
+      "entries": []
+    }
+  }
+}

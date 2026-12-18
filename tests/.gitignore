@@ -1,0 +1,4 @@
+# Firebase JavaScript SDK for the tests (see README.md) and emulator logs
+.sdk/
+emulator/*.log
+__pycache__/

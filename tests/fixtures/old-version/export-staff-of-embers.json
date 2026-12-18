@@ -1,0 +1,26 @@
+{
+  "format": "EncounterCreatorMagicItem",
+  "version": 1,
+  "id": "u0ny7n846zxs",
+  "name": "Staff of Embers",
+  "type": "Wondrous Item",
+  "subtype": "",
+  "rarity": "Uncommon",
+  "rarityText": "",
+  "attune": false,
+  "attuneReq": "",
+  "description": "",
+  "features": [],
+  "charges": {
+    "on": false,
+    "count": "",
+    "showCount": true,
+    "regain": "",
+    "when": "daily at dawn",
+    "last": false,
+    "lastText": "",
+    "noun": "",
+    "custom": ""
+  },
+  "source": ""
+}

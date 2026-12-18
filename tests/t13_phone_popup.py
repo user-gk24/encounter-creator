@@ -1,0 +1,48 @@
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))
+from th import *
+import urllib.request
+async def setup_session(pg):
+    await show(pg,'prep'); await pg.click('#pNew'); await pg.fill('#pEditor .ptitle','Popup test')
+    await pg.locator('#pEditor button', has_text='+ Person').first.click(); await pg.locator('#pEditor .pnpc input').last.fill('Captain Vex'); await pg.keyboard.press('Tab')
+    await pg.locator('#pEditor .pnpc textarea').last.fill('Grumpy pirate, sails to @Red Harbor')
+    await pg.locator('#pEditor button', has_text='+ Location').first.click(); await pg.locator('#pEditor .ploc input').last.fill('Red Harbor'); await pg.keyboard.press('Tab')
+    await pg.locator('#pEditor fieldset.pblock').first.locator('textarea').first.fill('The heroes meet @Captain Vex at the docs.')
+    for i in range(12): await pg.get_by_role('button', name='Add a Lore block').click()
+    await pg.wait_for_timeout(1500)
+    await pg.locator('#pEditor .pseg button', has_text='Read').click(); await pg.wait_for_timeout(300)
+    await pg.evaluate("document.querySelectorAll('#pRead details.rblock').forEach(d=>d.open=true)")
+async def main():
+    if LOGIN: fresh_cloud()
+    async with async_playwright() as p:
+        ctx, pg = await newctx(p,'s13m', w=390, h=844, mobile=True)
+        await setup_session(pg)
+        q=pg.locator('#pRead .pmain .ql', has_text='Captain Vex').first; await q.scroll_into_view_if_needed(); y0=await pg.evaluate("scrollY")
+        await q.click(); await pg.wait_for_timeout(400)
+        dl=pg.locator('dialog.qlpop'); t=await dl.inner_text() if await dl.count() else ''; y1=await pg.evaluate("scrollY")
+        check('13.1 phone: tapping a person opens a popup with name and description, no scrolling', 'Captain Vex' in t and 'Grumpy pirate' in t and y0==y1 and 'Person' in t.upper().title() or ('CAPTAIN VEX' in t.upper() and 'Grumpy pirate' in t and y0==y1), (t, y0, y1))
+        await dl.locator('.ql', has_text='Red Harbor').click(); await pg.wait_for_timeout(300)
+        t2=await pg.locator('dialog.qlpop').inner_text()
+        check('13.2 a name inside the popup opens that one', 'Red Harbor' in t2 and 'Grumpy' not in t2 and await pg.locator('dialog.qlpop').count()==1, t2)
+        await pg.locator('dialog.qlpop button', has_text='Close').click(); await pg.wait_for_timeout(300)
+        c1=await pg.locator('dialog.qlpop').count()
+        await q.click(); await pg.wait_for_timeout(300); await pg.mouse.click(10, 820); await pg.wait_for_timeout(300); c2=await pg.locator('dialog.qlpop').count()
+        check('13.3 Close and tapping outside close it', c1==0 and c2==0, (c1,c2))
+        if LOGIN:
+            await pg.locator('#pEditor .pseg button', has_text='Edit').click(); await pg.locator('#pEditor .pbar button', has_text='Share').first.click(); await pg.locator('dialog.pshare button', has_text='Create link').click(); await pg.wait_for_timeout(4000)
+            r=json.loads(urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8080/v1/projects/demo-ec/databases/(default)/documents/shared?pageSize=50',headers={'Authorization':'Bearer owner'})).read())
+            sid=[x['name'].split('/')[-1] for x in r.get('documents',[]) if x['fields'].get('kind',{}).get('stringValue')=='prep'][0]
+            b=await p.chromium.launch(executable_path=CHROME); vc=await b.new_context(viewport={'width':390,'height':844}, is_mobile=True, has_touch=True); await setup(vc); vp=await vc.new_page()
+            await vp.goto(BASE+'?share='+sid); await vp.wait_for_timeout(3500); await vp.evaluate("document.querySelectorAll('.shared details.rblock').forEach(d=>d.open=true)")
+            await vp.locator('.shared .pmain .ql', has_text='Captain Vex').first.click(); await vp.wait_for_timeout(400)
+            st=await vp.locator('dialog.qlpop').inner_text() if await vp.locator('dialog.qlpop').count() else ''
+            check('13.4 shared link on a phone: same popup', 'Grumpy pirate' in st, st); await b.close()
+        check('13.x no page errors', not pg.errs, pg.errs[:3])
+        await ctx.close()
+        ctx, pg = await newctx(p,'s13d', w=1400)
+        await setup_session(pg)
+        await pg.locator('#pRead .pmain .ql', has_text='Captain Vex').first.click(); await pg.wait_for_timeout(400)
+        hl=await pg.evaluate("!!document.querySelector('#pRead .pside li.hl')")
+        check('13.5 wide screen: no popup, the side list entry is highlighted as before', await pg.locator('dialog.qlpop').count()==0 and hl)
+        await ctx.close()
+    summary()
+asyncio.run(main())
