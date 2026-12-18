@@ -670,13 +670,14 @@
   // Read mode: path, environment, capital, places inside, people there and treasure (side list and popup)
   function locationRead(n, list, npcs) {
     var h = '', anc = ancestors(n, list).reverse();
-    if (anc.length) h += '<p class="rpath">' + anc.concat([n]).map(function (x) { return (x === n ? '<b>' : '') + esc(x.name || 'Unnamed location') + (isCapital(x, list) ? ' (capital)' : '') + (x === n ? '</b>' : ''); }).join(' → ') + '</p>';
+    function lk(x) { return ql('loc', x.id, esc(x.name || 'Unnamed location')); }   // other places can be clicked
+    if (anc.length) h += '<p class="rpath">' + anc.concat([n]).map(function (x) { return (x === n ? '<b>' + esc(x.name || 'Unnamed location') + '</b>' : lk(x)) + (isCapital(x, list) ? ' (capital)' : ''); }).join(' → ') + '</p>';
     var facts = [ltypeOf(n), envOf(n)].filter(Boolean);
     if (facts.length) h += '<p class="rfacts">' + esc(facts.join(' · ')) + '</p>';
     var caps = list.filter(function (x) { return x.capitalOf === n.id && isCapital(x, list); });
-    if (caps.length) h += '<p><b class="k">Capital</b> ' + caps.map(function (x) { return esc(x.name || 'Unnamed location'); }).join(', ') + '</p>';
+    if (caps.length) h += '<p><b class="k">Capital</b> ' + caps.map(lk).join(', ') + '</p>';
     var kids = list.filter(function (x) { return x.adv && x.parent === n.id && x.id !== n.id; });
-    if (kids.length) h += '<p><b class="k">Places here</b> ' + kids.map(function (x) { return esc(x.name || 'Unnamed location') + (ltypeOf(x) ? ' <span class="rspec">(' + esc(ltypeOf(x)) + ')</span>' : ''); }).join(', ') + '</p>';
+    if (kids.length) h += '<p><b class="k">Places here</b> ' + kids.map(function (x) { return lk(x) + (ltypeOf(x) ? ' <span class="rspec">(' + esc(ltypeOf(x)) + ')</span>' : ''); }).join(', ') + '</p>';
     var who = (npcs || []).filter(function (x) { return x.adv && x.foundAt === n.id; });
     if (who.length) h += '<p><b class="k">People here</b> ' + who.map(function (x) { return ql('npc', x.id, esc(x.name || 'Unnamed person')); }).join(', ') + '</p>';
     if (n.adv) {
@@ -1447,8 +1448,9 @@
     main.appendChild(fl);
     if (c.locations.length) {
       var fw = el('fieldset', 'pworld'); fw.appendChild(el('legend', '', 'World'));
-      var wd = el('div'); wd.innerHTML = worldHtml(c, false); fw.appendChild(wd);
-      fw.appendChild(el('p', 'hint', 'Built from the locations: set “Advanced” and “Inside” to place one in another.'));
+      var wd = el('div'); wd.innerHTML = worldHtml(c, true); fw.appendChild(wd);
+      wd.onclick = function (e) { var q = e.target.closest('.ql'); if (q) { e.preventDefault(); infoPopup(c, q.dataset.k, q.dataset.id); } };
+      fw.appendChild(el('p', 'hint', 'Built from the locations: set “Advanced” and “Inside” to place one in another. Click a name to see it.'));
       main.appendChild(fw);
     }
     side.appendChild(drawListEditor('npc', c, campChanged)); side.appendChild(drawListEditor('loc', c, campChanged));
@@ -1577,6 +1579,32 @@
     document.body.appendChild(dl); dl.showModal();
     return true;
   }
+  // A person / place of a campaign (or session) in a popup, without a read view behind it (World on the
+  // campaign page). Names inside it open theirs; "Edit" shows it in the list on the right.
+  function infoPopup(o, k, id) {
+    var list = pool('loc', o), npcs = pool('npc', o), n = (k === 'npc' ? npcs : list).filter(function (x) { return x.id === id; })[0];
+    var old = document.querySelector('dialog.qlpop'); if (old) old.remove();
+    if (!n) return;
+    var dl = el('dialog', 'cdialog qlpop'), head = el('div', 'qlhead');
+    var t = k === 'loc' ? ltypeOf(n) + (isCapital(n, list) ? (ltypeOf(n) ? ', ' : '') + 'capital' : '') : (n.adv ? speciesOf(n) : '');
+    head.appendChild(el('span', 'qlkind', k === 'npc' ? 'Person' : 'Location'));
+    var h = el('h3', '', n.name || (k === 'npc' ? 'Unnamed person' : 'Unnamed location')); if (t) h.appendChild(el('span', 'rspec', ' · ' + t));
+    head.appendChild(h); dl.appendChild(head);
+    var body = el('div', 'qlbody'), prev = ctx; ctx = o;
+    try { body.innerHTML = (k === 'loc' ? locationRead(n, list, npcs) : n.adv ? personRead(n, list) : '') + (n.description ? txtL(n.description) : ''); } finally { ctx = prev; }
+    if (!body.textContent.trim()) body.innerHTML = '<p class="hint">No description yet.</p>';
+    dl.appendChild(body);
+    var f = el('form'); f.method = 'dialog';
+    f.appendChild(btn('Edit', 'Show it in the list to edit it', function () { dl.close(); reveal(id); }, 'ghost'));
+    f.appendChild(el('button', '', 'Close')); dl.appendChild(f);
+    dl.addEventListener('click', function (e) {
+      if (e.target === dl) { dl.close(); return; }
+      var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
+      var q = e.target.closest('.ql'); if (q) { e.preventDefault(); infoPopup(o, q.dataset.k, q.dataset.id); }
+    });
+    dl.addEventListener('close', function () { dl.remove(); });
+    document.body.appendChild(dl); dl.showModal();
+  }
   function exportPrep() {
     if (!cur) return;
     persistNow();
@@ -1698,7 +1726,7 @@
     var root;
     if (cur && mode === 'read') { openE[id] = true; drawRead(); root = $('pRead'); }
     else { setFolded([id], false); draw(); root = $('pEditor'); }
-    var e = root && root.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
+    var e = root && root.querySelector('[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]:not(.ql)');   // the entry, not a link to it
     if (!e) return;
     e.scrollIntoView({ block: 'center' }); e.classList.add('flash');
     setTimeout(function () { e.classList.remove('flash'); }, 1600);
