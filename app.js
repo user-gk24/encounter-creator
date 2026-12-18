@@ -1299,7 +1299,7 @@ function loadSave(e, o) {
 function collectJSON() {
   var obj = {
     format: 'EncounterCreatorStatBlock',
-    version: 2,
+    version: ECSchema.VERSION.monster,
     basic: {
       swarm: $('swarm').value,
       name: $('name').value,

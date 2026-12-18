@@ -110,7 +110,7 @@
     var actions = Array.isArray(m.actions) ? m.actions : asObj(m.actions).list || [];
     var init = typeof m.initiative === 'number' ? sgn(m.initiative) + ' (' + (10 + m.initiative) + ')' : String(m.initiative || '');
     return {
-      format: 'EncounterCreatorStatBlock', version: 2, source: 'SRD 5.2',
+      format: 'EncounterCreatorStatBlock', version: ECSchema.VERSION.monster, source: 'SRD 5.2',
       basic: {
         swarm: swarm, name: m.name, size: size, type: type, subtype: m.creatureSubtype || '', alignment: String(m.alignment || '').toLowerCase(),
         initiative: init, ac: String(m.ac) + (m.acNotes ? ' (' + m.acNotes + ')' : ''), speed: parts.join(', '),

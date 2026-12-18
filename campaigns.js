@@ -2,18 +2,9 @@
 // (people, locations, party, notes). Storage + safe saving; the pages are drawn by prep.js.
 (function () {
 
-  function newCampaign(name) {
-    return { format: 'EncounterCreatorCampaign', version: 1, id: newId(), name: name || '', description: '', notes: '', npcs: [], locations: [], party: [], showParty: false, showLoot: false, updated: Date.now() };
-  }
-  function normalize(c) {
-    c.format = 'EncounterCreatorCampaign'; c.version = c.version || 1; c.id = c.id || newId();
-    ['name', 'description', 'notes'].forEach(function (k) { c[k] = String(c[k] == null ? '' : c[k]); });
-    c.npcs = c.npcs || []; c.locations = c.locations || [];
-    c.npcs.concat(c.locations).forEach(function (n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; });
-    c.party = (c.party || []).map(function (p) { return { id: p.id || newId(), name: String(p.name || ''), player: String(p.player || ''), cls: String(p.cls || ''), notes: String(p.notes || '') }; });
-    c.showParty = !!c.showParty; c.showLoot = !!c.showLoot;
-    return c;
-  }
+  // Defaults and the format of campaigns: schema.js
+  function newCampaign(name) { return ECSchema.newCampaign(name); }
+  function normalize(c) { return ECSchema.campaign(c); }
 
   var listeners = [], statFns = [];
   function notify() { listeners.forEach(function (f) { try { f(); } catch (e) { console.warn(e); } }); }

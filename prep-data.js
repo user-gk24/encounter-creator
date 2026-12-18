@@ -57,36 +57,15 @@ window.ECPrep = {};
   function nameOf(kind, id, fallback) { var x = findIn(kind, id); return x ? (x.name || (kind === 'npc' ? 'Unnamed person' : 'Unnamed location')) : (fallback || (kind === 'npc' ? 'Removed person' : 'Removed location')); }
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
-  function newPrep() { return { format: 'EncounterCreatorSessionPrep', version: 1, id: newId(), campaignId: '', title: '', date: '', notes: '', npcs: [], locations: [], blocks: [], updated: Date.now() }; }
-  var COINS = [['cp', 'CP', 'Copper'], ['sp', 'SP', 'Silver'], ['gp', 'GP', 'Gold'], ['pp', 'PP', 'Platinum']]; P.COINS = COINS;
+  // Defaults and the format of sessions, blocks, people and places: schema.js
+  function newPrep() { return ECSchema.newSession(); }
+  function newBlock(type) { return ECSchema.newBlock(type); }
+  function normalize(p) { return ECSchema.session(p); }
+  var COINS = ECSchema.COINS; P.COINS = COINS;
   function coinStr(cn) { return ['pp', 'gp', 'sp', 'cp'].filter(function (k) { return cn && cn[k] > 0; }).map(function (k) { return cn[k].toLocaleString('en-US') + ' ' + k; }).join(', '); }
   function coinSum(blocks) { var t = { cp: 0, sp: 0, gp: 0, pp: 0 }; (blocks || []).forEach(function (b) { COINS.forEach(function (k) { t[k[0]] += (b.coins && b.coins[k[0]]) || 0; }); }); return t; }
   function lootLine(x) { return (x.qty > 1 ? x.qty + ' × ' : '') + x.text.trim(); }
   function lootTexts(b) { return (b.loot || []).filter(function (x) { return x.text.trim(); }).map(lootLine); }
-  function newBlock(type) { return { id: newId(), type: type || 'story', customType: '', title: '', location: '', locationId: '', locationName: '', locationNote: '', description: '', images: [], monsters: [], items: [], coins: { cp: 0, sp: 0, gp: 0, pp: 0 }, loot: [], riddle: { solution: '', hints: [] }, story: [] }; }
-  function normalize(p) {
-    p.format = 'EncounterCreatorSessionPrep'; p.version = p.version || 1; p.id = p.id || newId();
-    p.title = p.title || ''; p.date = p.date || ''; p.notes = p.notes || ''; p.npcs = p.npcs || []; p.blocks = p.blocks || [];
-    p.locations = p.locations || []; p.campaignId = p.campaignId || '';
-    p.npcs.concat(p.locations).forEach(function (n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; });
-    p.blocks.forEach(function (b) {
-      var d = newBlock(b.type); Object.keys(d).forEach(function (k) { if (b[k] == null) b[k] = d[k]; });
-      b.riddle.hints = b.riddle.hints || []; b.riddle.solution = b.riddle.solution || '';
-      b.images = (b.images || []).filter(function (x) { return x && x.id; }); b.images.forEach(function (x) { x.caption = x.caption || ''; x.size = ['s', 'm', 'l', 'full'].indexOf(x.size) > -1 ? x.size : 'm'; });
-      b.monsters.forEach(function (m) { m.count = Math.max(1, Number(m.count) || 1); });
-      b.items = (b.items || []).filter(function (x) { return x && x.data; });
-      b.coins = b.coins || {}; COINS.forEach(function (k) { b.coins[k[0]] = Math.max(0, Math.floor(Number(b.coins[k[0]]) || 0)); });
-      b.loot = (b.loot || []).filter(Boolean).map(function (x) { return { text: String(x.text == null ? '' : x.text), qty: Math.max(1, Math.floor(Number(x.qty) || 1)) }; });
-      b.story.forEach(function (s) { s.kind = s.kind === 'npc' || s.kind === 'loc' ? s.kind : 'text'; s.text = s.text || ''; });
-      // Old free-text locations become entries of the location list
-      if (b.location && !b.locationId) {
-        var nm = String(b.location).trim(), ex = p.locations.filter(function (l) { return l.name.toLowerCase() === nm.toLowerCase(); })[0];
-        if (!ex) { ex = { id: newId(), name: nm, description: '' }; p.locations.push(ex); }
-        b.locationId = ex.id; b.locationName = ex.name; b.location = '';
-      }
-    });
-    return p;
-  }
 
   P.cur = null; P.curWhere = null; P.mode = lsGet('ec-prep-mode') === 'read' ? 'read' : 'edit';
 
@@ -98,19 +77,11 @@ window.ECPrep = {};
   var STATUSES = [['alive', 'Alive'], ['dead', 'Dead'], ['missing', 'Missing'], ['unknown', 'Unknown']]; P.STATUSES = STATUSES;
   function labelOf(list, v) { var x = list.filter(function (y) { return y[0] === v; })[0]; return x ? x[1] : ''; }
   function speciesOf(n) { return n.species === 'custom' ? (n.speciesCustom || '').trim() : (n.species || ''); }
-  function advDefaults(n) {
-    n.ctype = n.ctype || ''; n.size = n.size || ''; n.species = n.species || ''; n.speciesCustom = n.speciesCustom || ''; n.role = n.role || ''; n.attitude = n.attitude || ''; n.status = n.status || '';
-    n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
-    return n;
-  }
+  function advDefaults(n) { return ECSchema.personAdvanced(n); }
   function monNow(m) { var f = m && m.ref && window.Monsters && Monsters.find ? Monsters.find(m.ref) : null; return f ? f.data : (m ? m.data : null); }
   var LTYPES = ['Plane', 'Continent', 'Region', 'Country / Kingdom', 'Province', 'City', 'Town', 'Village', 'Hamlet', 'District', 'Castle / Fortress', 'Temple', 'Tavern / Inn', 'Shop', 'Building', 'Ruin', 'Dungeon', 'Cave', 'Forest', 'Mountain', 'Lake / River', 'Island', 'Road']; P.LTYPES = LTYPES;
   var ENVS = ['Any', 'Arctic', 'Coastal', 'Desert', 'Forest', 'Grassland', 'Hill', 'Mountain', 'Planar', 'Swamp', 'Underdark', 'Underwater', 'Urban']; P.ENVS = ENVS;
-  function locDefaults(n) {
-    ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf'].forEach(function (k) { n[k] = n[k] || ''; });
-    n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
-    return n;
-  }
+  function locDefaults(n) { return ECSchema.placeAdvanced(n); }
   function ltypeOf(n) { return !n.adv ? '' : n.ltype === 'custom' ? (n.ltypeCustom || '').trim() : (n.ltype || ''); }
   function envOf(n) { return !n.adv ? '' : n.env === 'custom' ? (n.envCustom || '').trim() : (n.env || ''); }
   function locById(list, id) { return id ? list.filter(function (x) { return x.id === id; })[0] || null : null; }

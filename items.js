@@ -19,14 +19,14 @@
   function newCharges() { return { on: false, count: '', showCount: true, regain: '', when: 'daily at dawn', last: false, lastText: '', noun: '', custom: '' }; }
   function newItem() {
     return {
-      format: 'EncounterCreatorMagicItem', version: 1, id: newId(), name: '', type: 'Wondrous Item', subtype: '',
+      format: 'EncounterCreatorMagicItem', version: ECSchema.VERSION.item, id: newId(), name: '', type: 'Wondrous Item', subtype: '',
       rarity: 'Uncommon', rarityText: '', attune: false, attuneReq: '', description: '', features: [],
       charges: newCharges(), source: '', updated: Date.now()
     };
   }
   function normalize(it) {
     var d = newItem();
-    it.format = 'EncounterCreatorMagicItem'; it.version = it.version || 1; it.id = it.id || newId();
+    it.format = 'EncounterCreatorMagicItem'; ECSchema.upgrade('item', it); it.id = it.id || newId();
     ['name', 'type', 'subtype', 'rarity', 'rarityText', 'attuneReq', 'description', 'source'].forEach(function (k) { if (it[k] == null) it[k] = d[k]; it[k] = String(it[k]); });
     if (TYPES.indexOf(it.type) < 0) { if (it.type) it.subtype = it.subtype || ''; it.type = TYPES.filter(function (t) { return t.toLowerCase() === String(it.type).toLowerCase(); })[0] || 'Wondrous Item'; }
     if (it.rarity !== 'custom' && RARITIES.indexOf(it.rarity) < 0) { var r = RARITIES.filter(function (x) { return x.toLowerCase() === it.rarity.toLowerCase(); })[0]; if (r) it.rarity = r; else { it.rarityText = it.rarity; it.rarity = 'custom'; } }
