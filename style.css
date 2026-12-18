@@ -511,8 +511,10 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 .rside .rempty{font-style:italic;color:#6b5a48;margin:6px 0}
 .rside li.hl{background:#f3d9a4;border-color:var(--sb-red);box-shadow:0 0 0 2px rgba(122,32,13,.25)}
 /* Quicklinks in the text */
-.pread .ql{background:none;border:0;padding:0 1px;font:inherit;font-weight:700;color:var(--sb-red);cursor:pointer;border-bottom:1px dotted var(--sb-red);border-radius:2px}
-.pread .ql-loc{font-style:italic}
+.pread .ql,button.ql{background:none;border:0;padding:0 1px;font:inherit;font-weight:700;color:var(--accent);cursor:pointer;border-bottom:1px dotted currentColor;border-radius:2px;display:inline;text-align:inherit;vertical-align:baseline;line-height:inherit;white-space:normal}
+.pread .ql,.pside .ql{color:var(--sb-red)}   /* on parchment; elsewhere (popups, campaign page) the accent colour */
+.pread .ql-loc,button.ql-loc{font-style:italic}
+button.ql:hover{background:rgba(122,32,13,.1)}
 .pread .ql.hl{background:#f3d9a4;box-shadow:0 0 0 2px #f3d9a4}
 .pread .rlocp{padding-left:10px;border-left:3px solid #7a6a2f}
 @media print{.pgrid{display:block}.pside{position:static;max-height:none;margin-top:14px;box-shadow:none}.rside li.hl,.pread .ql.hl{background:none;box-shadow:none}}
