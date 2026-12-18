@@ -118,6 +118,41 @@
     };
   }
 
+  // ---- "Only in this browser" after logging in (friends) + offline ----
+  var nudge = $('cloudNudge'), off = $('offlineChip');
+  function nudgeKey() { return 'ec-nudge-later:' + (window.ECCloud && ECCloud.uid ? ECCloud.uid() : ''); }
+  function checkNudge() {
+    var l = window.ECStore ? ECStore.localOnly() : [], total = l.reduce(function (a, x) { return a + x.n; }, 0);
+    if (!total || lsGet(nudgeKey()) === String(total)) { nudge.hidden = true; return; }   // "Later": again only when there is more
+    nudge.innerHTML = '';
+    var t = el('span', 'nudgetext'); nudge.appendChild(t);
+    t.textContent = 'Only in this browser: ' + l.map(function (x) { return x.n + ' ' + (x.n === 1 ? x.one : x.many); }).join(', ')
+      + '. Move ' + (total === 1 ? 'it' : 'them') + ' to the cloud to have ' + (total === 1 ? 'it' : 'them') + ' on every device.';
+    var mv = btn('Move all to the cloud', 'Moves everything from this browser into your cloud', function () {
+      mv.disabled = true; later.disabled = true;
+      ECStore.moveAllToCloud(function (d, n) { t.textContent = 'Moving to the cloud … ' + d + ' / ' + n; })
+        .then(function (n) { t.textContent = 'Done – ' + n + ' moved to the cloud.'; mv.remove(); later.textContent = 'OK'; later.disabled = false; later.onclick = function () { nudge.hidden = true; }; },
+          function (e) { t.textContent = 'Moving failed: ' + e.message + ' – what was moved is in the cloud, the rest is still here.'; mv.disabled = false; later.disabled = false; });
+    }, '');
+    var later = btn('Later', 'Hide this until there is more', function () { lsSet(nudgeKey(), String(total)); nudge.hidden = true; }, 'ghost');
+    nudge.appendChild(mv); nudge.appendChild(later); nudge.hidden = false;
+  }
+  var nudgeT = null;
+  window.addEventListener('ec-user', function (e) {
+    clearInterval(nudgeT); nudge.hidden = true;
+    if (!e.detail) return;
+    var tries = 0;   // wait until the cloud lists are there (and the friend check is done)
+    nudgeT = setInterval(function () {
+      tries++;
+      if ((window.ECStore && ECStore.localOnly().length) || tries > 30) { clearInterval(nudgeT); checkNudge(); }
+    }, 500);
+  });
+  function online() {
+    var o = navigator.onLine !== false; off.hidden = o;
+    document.body.classList.toggle('offline', !o);
+  }
+  window.addEventListener('online', online); window.addEventListener('offline', online); online();
+
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
   function openDrawer() {

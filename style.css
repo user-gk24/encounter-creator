@@ -122,6 +122,13 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .cdialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);max-width:340px;padding:18px}
 .cdialog::backdrop{background:rgba(0,0,0,.45)}
 .cdialog form{text-align:right;margin:0}
+/* "Only in this browser" + offline */
+.nudgebar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:10px 20px 0;padding:8px 12px;border:1px solid var(--accent);border-radius:6px;background:var(--panel);font-size:.92rem}
+.nudgebar[hidden]{display:none}
+.nudgebar .nudgetext{flex:1 1 260px}
+.offchip{display:inline-block;margin-right:10px;padding:2px 8px;border-radius:10px;background:#8a5a00;color:#fff;font-size:.8rem;vertical-align:middle;cursor:help}
+.offchip[hidden]{display:none}
+@media print{.nudgebar,.offchip{display:none!important}}
 /* Empty states with next steps */
 .pemptystate p{max-width:60ch;line-height:1.5}
 .emptyacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}

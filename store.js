@@ -19,6 +19,8 @@
 //             another account logged in
 // A cloud entry belongs to the account it was opened with: it is never saved into another one.
 var ECStore = (function () {
+  var stores = [];   // every store, for "only in this browser" (moveAllToCloud)
+  var NAMES = { camp: ['campaign', 'campaigns'], prep: ['session', 'sessions'], monster: ['monster', 'monsters'], item: ['magic item', 'magic items'] };
   function create(o) {
     var local = [], cloud = [], saveTimer = null, retryT = null;
     var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
@@ -90,7 +92,11 @@ var ECStore = (function () {
       if (!owner && uid()) owner = uid();
       if (owner && uid() && uid() !== owner) { setStatus('Belongs to another account – log in with that account to save it (kept safe in this browser)', 'warn'); return Promise.resolve(); }
       // Never switch to "this browser" silently: wait for the cloud and try again
-      if (!cloudOK() || !synced()) { setStatus('Not in the cloud yet – waiting for login/connection (kept safe in this browser)', 'warn'); return Promise.resolve(); }
+      if (!cloudOK() || !synced()) {
+        setStatus(navigator.onLine === false ? 'Offline – your changes are kept in this browser and saved to the cloud when you are back online'
+          : 'Not in the cloud yet – waiting for login/connection (kept safe in this browser)', 'warn');
+        return Promise.resolve();
+      }
       if (saving) { saveTimer = setTimeout(persistNow, 700); return Promise.resolve(); }
       var fresh = cloud.filter(function (p) { return p.id === snap.id; })[0];
       if (fresh && (fresh.updated || 0) > base) return conflictCopy(fresh);
@@ -105,9 +111,19 @@ var ECStore = (function () {
         saving = false;
         if (e && e.conflict) { base = was; return conflictCopy(o.normalize(e.conflict)); }   // saved elsewhere at the same moment
         if (e && e.deleted) { base = was; setStatus('Deleted on another device or tab – not saved. Use “Duplicate” or “Export JSON” to keep it.', 'bad'); return; }
+        retryLater(e);
+      });
+    }
+    // Saving to the cloud failed: offline -> again as soon as the connection is back, else in 15 s
+    function retryLater(e) {
+      clearTimeout(retryT);
+      if (navigator.onLine === false) {
+        setStatus('Offline – your changes are kept in this browser and saved to the cloud when you are back online', 'bad');
+        window.addEventListener('online', function () { clearTimeout(retryT); persistNow(); }, { once: true });
+      } else {
         setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
         retryT = setTimeout(persistNow, 15000);
-      });
+      }
     }
     // The cloud version was changed somewhere else (other device / other tab) while this one has
     // unsaved changes: keep both – the changes here become a separate copy.
@@ -127,8 +143,7 @@ var ECStore = (function () {
         setStatus(w === 'cloud' ? 'Saved in the cloud · ' + hhmm() : 'Saved in this browser', 'ok');
         if (o.onConflict) o.onConflict(fresh, mine);
       }).catch(function (e) {
-        saving = false; setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
-        retryT = setTimeout(persistNow, 15000);
+        saving = false; retryLater(e);
       });
     }
     function changed() { seq++; clearTimeout(saveTimer); if (auto()) saveTimer = setTimeout(persistNow, 900); }
@@ -256,7 +271,7 @@ var ECStore = (function () {
       });
     }
 
-    return {
+    var self = {
       all: all, local: function () { return local; }, cloudList: function () { return cloud; },
       cloudOK: cloudOK, synced: synced, start: start,
       // the open entry
@@ -271,6 +286,26 @@ var ECStore = (function () {
       put: put, addLocal: addLocal, restore: restore,
       removeLocal: removeLocal, moveToCloud: moveToCloud, clearDraft: clearDraft
     };
+    stores.push({ o: o, s: self, read: readLocal, notify: function () { if (o.onChange) o.onChange(); } });
+    return self;
   }
-  return { create: create };
+  // What is saved only in this browser while a friend is logged in: [{ n, one, many }]
+  // (empty while not logged in as a friend or before the cloud lists are there)
+  function localOnly() {
+    if (!stores.length || !stores.every(function (x) { return x.s.cloudOK() && x.s.synced(); })) return [];
+    return stores.map(function (x) { var nm = NAMES[x.o.field] || [x.o.field, x.o.field + 's']; return { n: x.read().length, one: nm[0], many: nm[1] }; })
+      .filter(function (x) { return x.n > 0; });
+  }
+  // Moves everything from this browser to the cloud, campaigns first. progress(done, total)
+  function moveAllToCloud(progress) {
+    var order = ['camp', 'prep', 'monster', 'item'], todo = [];
+    stores.slice().sort(function (a, b) { return order.indexOf(a.o.field) - order.indexOf(b.o.field); }).forEach(function (x) {
+      x.read().forEach(function (p) { todo.push({ x: x, p: p }); });
+    });
+    var done = 0;
+    return todo.reduce(function (pr, t) {
+      return pr.then(function () { return t.x.s.moveToCloud(t.p); }).then(function () { done++; if (progress) progress(done, todo.length); });
+    }, Promise.resolve()).then(function () { stores.forEach(function (x) { x.notify(); }); return done; });
+  }
+  return { create: create, localOnly: localOnly, moveAllToCloud: moveAllToCloud };
 })();
