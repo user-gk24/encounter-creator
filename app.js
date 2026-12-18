@@ -459,7 +459,7 @@ function downloadJpeg(){
   // Ask for the results folder first, while the click still counts as a user action
   getResultsDir().then(function(dir){
     btn.disabled=true;btn.textContent='Creating image...';
-    return html2canvas($('sb'),{scale:3,backgroundColor:'#fdf1dc'}).then(function(canvas){
+    return html2canvas($('sb'),{scale:3,backgroundColor:'#fdf1dc',onclone:function(d){d.documentElement.classList.add('nodice')}}).then(function(canvas){
       return new Promise(function(res){canvas.toBlob(res,'image/jpeg',0.95)});
     }).then(function(blob){return saveBlob(dir,blob,name)});
   }).catch(function(e){if(e&&e.name!=='AbortError')ecAlert('Could not create the image: '+e.message)})

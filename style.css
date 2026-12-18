@@ -129,6 +129,25 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .offchip{display:inline-block;margin-right:10px;padding:2px 8px;border-radius:10px;background:#8a5a00;color:#fff;font-size:.8rem;vertical-align:middle;cursor:help}
 .offchip[hidden]{display:none}
 @media print{.nudgebar,.offchip{display:none!important}}
+/* Dice (dice.js): numbers in stat blocks can be clicked to roll */
+.sb .dice{cursor:pointer;border-bottom:1px dotted currentColor;border-radius:2px}
+.sb .dice:hover,.sb .dice:focus-visible{background:rgba(122,32,13,.14);outline:none}
+.nodice .sb .dice{border-bottom:0}
+.dicebox{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:55;width:min(300px,calc(100vw - 32px));max-height:60vh;overflow:auto;background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:8px;box-shadow:0 4px 18px rgba(0,0,0,.25);font-size:.9rem}
+.dicehead{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 6px 12px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
+.dicehead button{padding:2px 8px;font-size:.8rem}
+.dicelist{list-style:none;margin:0;padding:0}
+.diceroll{padding:6px 10px 8px 12px;border-bottom:1px solid var(--line)}
+.diceroll:first-child{background:rgba(122,32,13,.06)}
+.dicetop{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dicelabel{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dicex{padding:0 6px;min-width:0;font-size:.8rem}
+.diceres{margin-top:2px}
+.dicetotal{font-size:1.35rem;margin-left:2px}
+.nat20 .dicetotal,.nat20 .dicenat{color:#1b7a2a}
+.nat1 .dicetotal,.nat1 .dicenat{color:#b3261e}
+@media print{.dicebox{display:none!important}.sb .dice{border-bottom:0}}
+@media (max-width:600px){.dicebox{bottom:calc(72px + env(safe-area-inset-bottom,0px));max-height:40vh}}
 /* Search everything */
 .searchbtn{margin-right:10px;padding:4px 10px}
 .searchdlg{width:min(560px,94vw);max-width:none;padding:12px;align-self:flex-start;margin-top:8vh}

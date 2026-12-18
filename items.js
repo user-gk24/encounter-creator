@@ -416,7 +416,7 @@
     if (!window.html2canvas) { ecAlert('The image library did not load. Reload the page.'); return; }
     var name = fileName(cur, '-item.jpg');
     getResultsDir().then(function (dir) {
-      return html2canvas($('miSb'), { scale: 3, backgroundColor: '#fdf1dc' }).then(function (cv) { return new Promise(function (r) { cv.toBlob(r, 'image/jpeg', 0.95); }); })
+      return html2canvas($('miSb'), { scale: 3, backgroundColor: '#fdf1dc', onclone: function (d) { d.documentElement.classList.add('nodice'); } }).then(function (cv) { return new Promise(function (r) { cv.toBlob(r, 'image/jpeg', 0.95); }); })
         .then(function (b) { return saveBlob(dir, b, name); });
     }).catch(function (e) { if (e && e.name !== 'AbortError') ecAlert('Could not create the image: ' + e.message); });
   }
