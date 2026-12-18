@@ -399,6 +399,8 @@
       nm.addEventListener('change', function () { var n = drawN; afterClick(function () { if (drawN === n) draw(); }); });
       var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description', onCh);
       var top = el('div', 'top'); top.appendChild(nm);
+      var cmpT = own.format !== 'EncounterCreatorCampaign' ? campOfPrep(own) : null;
+      if (cmpT) top.appendChild(btn('To campaign', 'Move this ' + K.one + ' to the campaign "' + (cmpT.name || 'Untitled campaign') + '" – then every session of it can use it', function () { toCampaign(kind, n); }, 'ghost pcampbtn'));
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
         var used = blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
         var filled = n.name.trim() || n.description.trim();   // empty entries go without asking
@@ -421,6 +423,41 @@
   }
   function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   // Dropdown of people or locations, with "New …" at the end
+  // Moves a person / location of the open session into its campaign (same id: blocks, story parts
+  // and @mentions keep working). Same name already in the campaign: use that one, or keep both.
+  function toCampaign(kind, n) {
+    var K = KINDS[kind], p = cur;
+    if (!p || !p.campaignId) return;
+    if (!n.name.trim()) { alert('Give the ' + K.one + ' a name first.'); return; }
+    var c = window.ECCampaigns && ECCampaigns.edit(p.campaignId); if (!c) { alert('The campaign was not found.'); return; }
+    var same = c[K.list].filter(function (x) { return x.name.trim().toLowerCase() === n.name.trim().toLowerCase(); })[0];
+    function finish(target) {
+      if (target) {   // use the campaign's entry: add the text, point everything here to it
+        var d = n.description.trim();
+        if (d && target.description.indexOf(d) < 0) target.description = (target.description.trim() ? target.description.trim() + '\n\n' : '') + d;
+        p.blocks.forEach(function (b) {
+          if (kind === 'loc' && b.locationId === n.id) { b.locationId = target.id; b.locationName = target.name; }
+          b.story.forEach(function (s) { if (s.npcId === n.id) { s.npcId = target.id; s.npcName = target.name; } if (s.locId === n.id) { s.locId = target.id; s.locName = target.name; } });
+        });
+      } else c[K.list].push(JSON.parse(JSON.stringify(n)));
+      ECCampaigns.changed();
+      // the campaign is saved first, then the entry leaves the session (nothing gets lost in between)
+      Promise.resolve(ECCampaigns.persist()).then(function () {
+        var i = p[K.list].indexOf(n); if (i > -1) p[K.list].splice(i, 1);
+        if (cur === p) { changed(true); msg('"' + n.name + '" is now in the campaign "' + (c.name || 'Untitled campaign') + '".'); }
+        else { S.changed(); S.persist(); }
+      });
+    }
+    if (!same) return finish(null);
+    var dl = el('dialog', 'cdialog');
+    dl.appendChild(el('h3', '', '"' + same.name + '" is already in the campaign'));
+    dl.appendChild(el('p', 'hint', 'Use the campaign\'s ' + K.one + ' (this session\'s description is added to it), or keep both?'));
+    var f = el('form'); f.method = 'dialog';
+    [['use', 'Use the campaign\'s', ''], ['both', 'Keep both', 'ghost'], ['cancel', 'Cancel', 'ghost']].forEach(function (x) { var b = el('button', x[2], x[1]); b.value = x[0]; f.appendChild(b); });
+    dl.appendChild(f);
+    dl.addEventListener('close', function () { var v = dl.returnValue; dl.remove(); if (v === 'use') finish(same); else if (v === 'both') finish(null); });
+    document.body.appendChild(dl); dl.showModal();
+  }
   function pickSelect(kind, value, fallbackName, onPick, firstLabel) {
     var K = KINDS[kind], sel = el('select');
     if (firstLabel != null) { var o0 = el('option', '', firstLabel); o0.value = ''; sel.appendChild(o0); }

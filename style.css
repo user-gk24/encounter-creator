@@ -669,3 +669,4 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .qlpop .qlkind{font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
 .qlpop .qlbody{max-height:60vh;overflow:auto;white-space:normal}
 .qlpop form{margin-top:12px;text-align:right}
+.pcampbtn{white-space:nowrap;flex:none}
