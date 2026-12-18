@@ -152,7 +152,7 @@
     var all = allItems().filter(function (x) { return window.showSrd !== false || !x.p.source; });
     ul.innerHTML = '';
     var shown = all.filter(function (x) { return (!f || (x.p.name || '').toLowerCase().indexOf(f) > -1) && (!ft || x.p.type === ft); })
-      .sort(function (a, b) { return (a.p.name || '').localeCompare(b.p.name || ''); });
+      .sort(function (a, b) { return (byRarity() ? rarityRank(a.p) - rarityRank(b.p) : 0) || (a.p.name || '').localeCompare(b.p.name || ''); });
     if (!shown.length) ul.innerHTML = '<li class="empty">' + (all.length ? 'No match.' : 'No magic items yet – click “New magic item”.') + '</li>';
     shown.slice(0, 400).forEach(function (x) {
       var p = cur && x.p.id === cur.id ? cur : x.p;
@@ -173,6 +173,17 @@
   }
   $('iListToggle').onclick = function () { listCollapsed = !listCollapsed; lsSet('ec-ilist-collapsed', listCollapsed ? '1' : '0'); drawList(); };
   $('iSearch').oninput = drawList;
+  // Sorting: by name, or by rarity (Common … Artifact, then by name)
+  var sf = $('iSortF'); sf.appendChild(new Option('Sort: name', '')); sf.appendChild(new Option('Sort: rarity', 'rarity'));
+  sf.value = lsGet('ec-ilist-sort') === 'rarity' ? 'rarity' : ''; sf.onchange = function () { lsSet('ec-ilist-sort', sf.value); drawList(); };
+  function byRarity() { return sf.value === 'rarity'; }
+  // own rarity text ("Uncommon (+1), Rare (+2) …"): its first known rarity counts; unknown ones come last
+  function rarityRank(p) {
+    if (p.rarity !== 'custom') { var i = RARITIES.indexOf(p.rarity); return i < 0 ? RARITIES.length : i; }
+    var t = String(p.rarityText || '').toLowerCase(), best = -1, at = Infinity;
+    RARITIES.forEach(function (r, i) { var k = t.indexOf(r.toLowerCase()); if (k > -1 && (k < at || (k === at && r.length > RARITIES[best].length))) { at = k; best = i; } });
+    return best < 0 ? RARITIES.length : best;
+  }
   var tf = $('iTypeF'); tf.appendChild(new Option('All types', '')); TYPES.forEach(function (t) { tf.appendChild(new Option(t, t)); });
   tf.value = lsGet('ec-ilist-type') || ''; tf.onchange = function () { lsSet('ec-ilist-type', tf.value); drawList(); };
   window.addEventListener('ec-srd-filter', drawList);
