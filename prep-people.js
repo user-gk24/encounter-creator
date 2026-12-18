@@ -210,14 +210,12 @@
     }
     function go() {
     if (!same) return finish(null);
-    var dl = el('dialog', 'cdialog');
-    dl.appendChild(el('h3', '', '"' + same.name + '" is already in the campaign'));
-    dl.appendChild(el('p', 'hint', 'Use the campaign\'s ' + K.one + ' (this session\'s description is added to it), or keep both?'));
-    var f = el('form'); f.method = 'dialog';
-    [['use', 'Use the campaign\'s', ''], ['both', 'Keep both', 'ghost'], ['cancel', 'Cancel', 'ghost']].forEach(function (x) { var b = el('button', x[2], x[1]); b.value = x[0]; f.appendChild(b); });
-    dl.appendChild(f);
-    dl.addEventListener('close', function () { var v = dl.returnValue; dl.remove(); if (v === 'use') finish(same); else if (v === 'both') finish(null); });
-    document.body.appendChild(dl); dl.showModal();
+    ecPanel({
+      title: '"' + same.name + '" is already in the campaign', outside: false,
+      build: function (d) { d.appendChild(el('p', 'hint', 'Use the campaign\'s ' + K.one + ' (this session\'s description is added to it), or keep both?')); },
+      buttons: [['Use the campaign\'s', 'use', ''], ['Keep both', 'both', 'ghost'], ['Cancel', 'cancel', 'ghost']],
+      onClose: function (v) { if (v === 'use') finish(same); else if (v === 'both') finish(null); }
+    });
     }
   }
   function pickSelect(kind, value, fallbackName, onPick, firstLabel) {

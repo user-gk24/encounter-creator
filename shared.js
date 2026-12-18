@@ -80,6 +80,30 @@ function emptyState(text, actions) {
   d.appendChild(row); return d;
 }
 
+// ---- The frame of every bigger dialog (Session Prep popups, templates, versions, sharing …) ----
+// ecPanel({ cls, label, title, build(dl), buttons, onClose(value), outside, single }) opens a <dialog>:
+//   build(dl)  adds the content       buttons  [[label, value, cls], …] or ready buttons; they close it
+//   onClose    gets the value of the button (or '' for Esc / outside)   outside  false = a click outside does not close
+//   single     a class: an open dialog with it is replaced (e.g. one popup at a time)
+// The dialog removes itself when closed.
+function ecPanel(o) {
+  if (o.single) { var old = document.querySelector('dialog.' + o.single); if (old) old.remove(); }
+  var dl = el('dialog', 'cdialog' + (o.cls ? ' ' + o.cls : ''));
+  if (o.label || o.title) dl.setAttribute('aria-label', o.label || o.title);
+  if (o.title) dl.appendChild(el('h3', '', o.title));
+  if (o.build) o.build(dl);
+  var f = el('form'); f.method = 'dialog';
+  (o.buttons || [['Close', 'close', '']]).forEach(function (b) {
+    if (b.nodeType) { f.appendChild(b); return; }
+    var x = el('button', b[2] || '', b[0]); x.value = b[1] || ''; f.appendChild(x);
+  });
+  dl.appendChild(f);
+  if (o.outside !== false) dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(''); });
+  dl.addEventListener('close', function () { var v = dl.returnValue; dl.remove(); if (o.onClose) o.onClose(v); });
+  document.body.appendChild(dl); dl.showModal();
+  return dl;
+}
+
 // ---- Dialogs inside the page (instead of the browser's alert / confirm / prompt) ----
 // ecAlert(text), ecConfirm(text, okLabel, cancelLabel) -> Promise<true|false>,
 // ecPrompt(text, value) -> Promise<text|null>. Esc or the backdrop = cancel.

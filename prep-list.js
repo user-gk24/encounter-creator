@@ -171,9 +171,7 @@
     var ti = $('pEditor').querySelector('.ptitle'); if (ti) ti.focus();
   }
   function templateDialog(cid) {
-    var dl = el('dialog', 'cdialog ptpl'); dl.setAttribute('aria-label', 'New session from a template');
-    dl.appendChild(el('h3', '', 'New session from a template'));
-    var ul = el('ul', 'ptpllist');
+    var dl, ul = el('ul', 'ptpllist');
     function row(t, own) {
       var li = el('li');
       var b = btn('', 'New session: ' + t.name, function () { dl.close(); fromTemplate(t, cid); }, 'ghost ptplbtn');
@@ -188,18 +186,14 @@
     BUILTIN.forEach(function (t) { row(t, false); });
     var own = ownTemplates();
     if (own.length) { ul.appendChild(el('li', 'ptplhead', 'My templates (this browser)')); own.forEach(function (t) { row(t, true); }); }
-    dl.appendChild(ul);
-    dl.appendChild(el('p', 'hint', own.length ? '' : 'Tip: “Save as template” in an open session makes your own.'));
-    var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', 'ghost', 'Cancel')); dl.appendChild(f);
-    dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
-    dl.addEventListener('close', function () { dl.remove(); });
-    document.body.appendChild(dl); dl.showModal();
+    dl = ecPanel({ cls: 'ptpl', title: 'New session from a template', buttons: [['Cancel', '', 'ghost']], build: function (d) {
+      d.appendChild(ul);
+      d.appendChild(el('p', 'hint', own.length ? '' : 'Tip: “Save as template” in an open session makes your own.'));
+    } });
   }
 
   function copyDialog(b) {
-    var dl = el('dialog', 'cdialog ptpl'); dl.setAttribute('aria-label', 'Copy the block to another session');
-    dl.appendChild(el('h3', '', 'Copy “' + (b.title || P.typeName(b)) + '” to …'));
-    var ul = el('ul', 'ptpllist'), camps = {}, list = P.allPreps().filter(function (x) { return !P.cur || x.p.id !== P.cur.id; });
+    var dl, ul = el('ul', 'ptpllist'), camps = {}, list = P.allPreps().filter(function (x) { return !P.cur || x.p.id !== P.cur.id; });
     (window.ECCampaigns ? ECCampaigns.list() : []).forEach(function (x) { camps[x.p.id] = x.p.name || 'Untitled campaign'; });
     list.sort(function (a, c) { var ka = (camps[a.p.campaignId] || '~') + '|' + (a.p.date || '') + (a.p.title || ''), kc = (camps[c.p.campaignId] || '~') + '|' + (c.p.date || '') + (c.p.title || ''); return ka < kc ? -1 : ka > kc ? 1 : 0; });
     var last = null;
@@ -211,11 +205,7 @@
       li.appendChild(bt); ul.appendChild(li);
     });
     if (!list.length) ul.appendChild(el('li', 'empty', 'There is no other session yet.'));
-    dl.appendChild(ul);
-    var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', 'ghost', 'Cancel')); dl.appendChild(f);
-    dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
-    dl.addEventListener('close', function () { dl.remove(); });
-    document.body.appendChild(dl); dl.showModal();
+    dl = ecPanel({ cls: 'ptpl', title: 'Copy “' + (b.title || P.typeName(b)) + '” to …', label: 'Copy the block to another session', buttons: [['Cancel', '', 'ghost']], build: function (d) { d.appendChild(ul); } });
   }
   function copyBlockTo(b, x) {
     var src = P.cur, t = P.normalize(JSON.parse(JSON.stringify(x.p))), nb = JSON.parse(JSON.stringify(b)); nb.id = newId();

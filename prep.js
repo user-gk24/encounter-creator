@@ -15,17 +15,16 @@
   // Session notes and riddle solutions/hints only if ticked.
   function sharePrep(b) {
     if (!P.cur) return;
-    var dl = el('dialog', 'cdialog pshare');
-    dl.appendChild(el('h3', '', 'Share "' + (P.cur.title || 'Untitled session') + '"'));
-    dl.appendChild(el('p', 'hint', 'Anyone with the link can read the session (not change it): blocks, locations, pictures, monsters, magic items, people and places.'));
-    function cb(label) { var l = el('label', 'chk'), i = el('input'); i.type = 'checkbox'; l.appendChild(i); l.appendChild(document.createTextNode(' ' + label)); dl.appendChild(l); return i; }
-    var cn = cb('Include the session notes'), cr = cb('Include riddle solutions and hints');
-    var f = el('form'); f.method = 'dialog';
-    var go = el('button', '', P.cur.shareId ? 'Update link' : 'Create link'); go.value = 'go'; f.appendChild(go);
-    var no = el('button', 'ghost', 'Cancel'); no.value = 'cancel'; f.appendChild(no);
-    dl.appendChild(f);
-    dl.addEventListener('close', function () {
-      var ok = dl.returnValue === 'go', notes = cn.checked, rid = cr.checked; dl.remove();
+    var cn, cr;
+    function cb(dl, label) { var l = el('label', 'chk'), i = el('input'); i.type = 'checkbox'; l.appendChild(i); l.appendChild(document.createTextNode(' ' + label)); dl.appendChild(l); return i; }
+    ecPanel({ cls: 'pshare', title: 'Share "' + (P.cur.title || 'Untitled session') + '"', outside: false,
+      build: function (dl) {
+        dl.appendChild(el('p', 'hint', 'Anyone with the link can read the session (not change it): blocks, locations, pictures, monsters, magic items, people and places.'));
+        cn = cb(dl, 'Include the session notes'); cr = cb(dl, 'Include riddle solutions and hints');
+      },
+      buttons: [[P.cur.shareId ? 'Update link' : 'Create link', 'go', ''], ['Cancel', 'cancel', 'ghost']],
+      onClose: function (v) {
+      var ok = v === 'go', notes = cn.checked, rid = cr.checked;
       if (!ok) return;
       if (P.pending()) P.persistNow();
       var p = JSON.parse(JSON.stringify(P.cur)), cmp = P.campOfPrep(P.cur);
@@ -41,8 +40,7 @@
           if (P.cur && P.cur.id === p.id && P.cur.shareId !== r.shareId) { P.cur.shareId = r.shareId; P.schedule(); }
           copyToClipboard(r.url, b);
         }).catch(function (e) { flashNote(b, 'Sharing failed: ' + e.message, true); });
-    });
-    document.body.appendChild(dl); dl.showModal();
+      } });
   }
   // Read-only view of a shared session (opened with ?share=…): no editing, pictures come with the link
   function sharedView(p, imgs) {
@@ -150,10 +148,7 @@
     var id = P.cur.id;
     P.histAll(id).then(function (list) {
       list.sort(function (a, b) { return b.at - a.at; });
-      var dl = el('dialog', 'cdialog pver');
-      dl.appendChild(el('h3', '', 'Earlier versions'));
-      dl.appendChild(el('p', 'hint', 'Stored automatically in this browser (at most every 3 minutes, last ' + P.HIST_MAX + '). Restoring keeps the current state as a version too.'));
-      var ul = el('ul', 'pverlist');
+      var dl, ul = el('ul', 'pverlist');
       if (!list.length) ul.appendChild(el('li', 'empty', 'No earlier versions yet.'));
       list.forEach(function (v) {
         var li = el('li'), p = v.prep;
@@ -174,10 +169,10 @@
         }));
         ul.appendChild(li);
       });
-      dl.appendChild(ul);
-      var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', '', 'Close')); dl.appendChild(f);
-      dl.addEventListener('close', function () { dl.remove(); });
-      document.body.appendChild(dl); dl.showModal();
+      dl = ecPanel({ cls: 'pver', title: 'Earlier versions', outside: false, build: function (d) {
+        d.appendChild(el('p', 'hint', 'Stored automatically in this browser (at most every 3 minutes, last ' + P.HIST_MAX + '). Restoring keeps the current state as a version too.'));
+        d.appendChild(ul);
+      } });
     });
   }
 
