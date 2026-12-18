@@ -101,6 +101,13 @@
   });
   window.UI = { show: show, tab: function () { return tab; }, visible: visible, print: print };
 
+  // ---- The header stays at the top: sticky parts below it start under it ----
+  var hdr = document.querySelector('header.top');
+  function setHH() { document.documentElement.style.setProperty('--hh', (body.classList.contains('split') ? 0 : hdr.offsetHeight) + 'px'); }
+  window.addEventListener('ec-layout', setHH);
+  if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr); else window.addEventListener('resize', setHH);
+  setHH();
+
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
   function openDrawer() {

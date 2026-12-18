@@ -6,7 +6,11 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Bitter",Georgia,serif}
 h1{font-size:1.4rem;margin:0}
 header{padding:18px 20px 6px;max-width:1200px;margin:auto}
-header.top{display:flex;align-items:flex-start;gap:14px;max-width:none;margin:0;padding:14px 20px 6px}
+header.top{display:flex;align-items:flex-start;gap:14px;max-width:none;margin:0;padding:14px 20px 6px;position:sticky;top:0;z-index:30;background:var(--bg);border-bottom:1px solid var(--line)}
+/* The header stays at the top while scrolling; --hh = its height (set by ui.js, 0 in split screen) */
+:root{--hh:0px}
+html{scroll-padding-top:calc(var(--hh) + 8px)}
+@media print{:root{--hh:0px!important}}
 body.menu-open header.top .ttl{visibility:hidden}
 header p{margin:4px 0 0;color:var(--mute)}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);gap:20px;max-width:1200px;margin:auto;padding:14px 20px 40px;align-items:start}
@@ -28,7 +32,7 @@ button.ghost{background:transparent;color:var(--accent)}
 button.rm{padding:4px 9px;flex:none}
 .pmons button.rm{border:0}
 .bar{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
-#preview{position:sticky;top:12px}
+#preview{position:sticky;top:calc(var(--hh) + 12px)}
 @media(max-width:860px){#preview{position:static}}
 .sb{background:var(--sb-bg);color:var(--sb-ink);font:14px/1.4 "Libre Baskerville",Georgia,serif;padding:12px 16px;border-top:4px solid var(--sb-red);border-bottom:4px solid var(--sb-red);box-shadow:0 0 6px rgba(0,0,0,.35)}
 .sb h2{font:700 1.5rem "Bitter",Georgia,serif;color:var(--sb-red);margin:0;line-height:1.1;font-variant:small-caps}
@@ -413,7 +417,7 @@ label.chk input{width:auto}
 
 /* Session prep: main column + side list (people, locations) */
 .pgrid{display:grid;grid-template-columns:minmax(0,1fr) 12px var(--psw,320px);gap:6px;align-items:start}
-.pside{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;display:grid;gap:12px}
+.pside{position:sticky;top:calc(var(--hh) + 12px);max-height:calc(100vh - var(--hh) - 24px);overflow:auto;display:grid;gap:12px}
 body.split .pside{max-height:calc(100dvh - 140px)}
 .pside fieldset{margin:0}
 @container (max-width: 900px){.pgrid{grid-template-columns:minmax(0,1fr)}.pside{position:static;max-height:none;order:-1}.psplit{display:none}}
@@ -509,7 +513,7 @@ body.lbox-open{overflow:hidden}
 .isrow input{flex:1;min-width:160px}
 .isrow select{width:auto}
 main.mimain{max-width:none;margin:0;padding:0}
-.miprev{position:sticky;top:12px}
+.miprev{position:sticky;top:calc(var(--hh) + 12px)}
 @container (max-width: 820px){.miprev{position:static}}
 .grid .wide{grid-column:1/-1}
 .sb.mi .sub{margin-bottom:8px}
@@ -589,7 +593,15 @@ main.mimain{max-width:none;margin:0;padding:0}
 body.cloud-in .acct .in-only{display:inline}
 body.cloud-in .acct .out-only,body.cloud-off .acct{display:none}
 .acct #cloudUser{font-weight:700}
-@media(max-width:600px){header.top{flex-wrap:wrap}.acct{white-space:normal;flex-basis:100%;text-align:left;margin-left:0}}
+/* Phones: one compact row (menu · title · login) so the header can stay on screen */
+@media(max-width:600px){
+  header.top{align-items:center;gap:10px;padding:8px 12px}
+  header.top .ttl{flex:1}
+  header.top h1{font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #tabHint,.acct .wideonly{display:none}
+  .acct{flex:none;max-width:45%}
+  .acct #cloudUser,.acct .sep{display:none}
+}
 .acct button.link{background:none;border:0;padding:0;min-height:0;color:var(--accent);text-decoration:underline;font:inherit;cursor:pointer;box-shadow:none}
 .dver{margin-top:auto;padding:16px 4px 4px;font-size:.75rem;color:var(--mute);opacity:.8}
 /* Builder toolbar + list (same look as magic items / session preps) */
@@ -626,7 +638,7 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .fpswitch button{flex:1;border-radius:0}
 .fpswitch button:first-child{border-radius:6px 0 0 6px}.fpswitch button:last-child{border-radius:0 6px 6px 0}
 @container (max-width: 820px){
-  .fpswitch{display:flex;position:sticky;top:0;z-index:5;background:var(--bg);padding:6px 0}
+  .fpswitch{display:flex;position:sticky;top:var(--hh);z-index:5;background:var(--bg);padding:6px 0}
   #view-builder:not([data-fp="preview"]) #preview,#view-items:not([data-fp="preview"]) .miprev{display:none}
   #view-builder[data-fp="preview"] .leftcol,#view-items[data-fp="preview"] .mileft{display:none}
 }

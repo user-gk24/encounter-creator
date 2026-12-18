@@ -361,6 +361,7 @@ onAuthStateChanged(auth, u => {
   if (!u) { msg(expiredNotice ? 'Your daily login has expired – please log in again.' : 'Log in (top right) to keep your monsters in the cloud on every device. Until then they are saved in this browser.'); return; }
   expiredNotice = false;
   $('cloudUser').textContent = u.displayName || u.email;
+  $('cloudLogout').title = 'Logged in as ' + (u.displayName || u.email);
   msg('');
   if (isAdmin()) { setFriend(true); startAdmin(); }
   else {
