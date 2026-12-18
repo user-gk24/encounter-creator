@@ -563,6 +563,14 @@
   function itemCard(x) { return card('item', function () { return itemNow(x); }); }
   function monsterCard(m) { return card('monster', function () { return m.data; }); }
   window.addEventListener('ec-style', function () { [].forEach.call($('pEditor').querySelectorAll('.sb'), function (d) { if (d._get) fillCard(d); }); });
+  // SRD switch next to each "add" field (monsters of a combat block, magic items of a block): on by default
+  var srdOn = {};
+  function srdSwitch(key, onChange) {
+    var l = el('label', 'srdf'), i = el('input'); i.type = 'checkbox'; i.checked = srdOn[key] !== false;
+    l.title = 'Show SRD entries in this list'; l.appendChild(i); l.appendChild(document.createTextNode(' SRD'));
+    i.onchange = function () { srdOn[key] = i.checked; onChange(); };
+    return l;
+  }
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
   function drawLoot(b) {
     var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Loot'));
@@ -620,7 +628,7 @@
     function drawPick() {
       var f = s.value.trim().toLowerCase(); pick.innerHTML = '';
       var list = (window.MagicItems ? MagicItems.list() : []).map(function (y) { return y.p; })
-        .filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !p.source); })
+        .filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (srdOn[b.id + ':i'] !== false || !p.source); })
         .sort(function (a, c) { return (a.name || '').localeCompare(c.name || ''); }).slice(0, 60);
       if (!list.length) { pick.innerHTML = '<li class="empty">' + (f ? 'No match.' : 'No magic items yet – create some in the Magic Items tab.') + '</li>'; return; }
       list.forEach(function (p) {
@@ -636,6 +644,7 @@
     s.onblur = function () { setTimeout(function () { pick.hidden = true; }, 150); };
     s.onkeydown = function (e) { if (e.key === 'Enter') { var f = pick.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape') s.blur(); };
     wrap.appendChild(s); wrap.appendChild(pick); addRow.appendChild(wrap);
+    addRow.appendChild(srdSwitch(b.id + ':i', function () { s.focus(); drawPick(); pick.hidden = false; }));
     sec.appendChild(addRow);
     return sec;
   }
@@ -665,7 +674,7 @@
     var pick = el('ul', 'vpicklist'); pick.hidden = true;
     function drawPick() {
       var f = s.value.trim().toLowerCase(); pick.innerHTML = '';
-      var list = cloudList().filter(function (m) { return (!f || (m.name || '').toLowerCase().indexOf(f) > -1) && (window.showSrd !== false || !m.source); }).slice(0, 60);
+      var list = cloudList().filter(function (m) { return (!f || (m.name || '').toLowerCase().indexOf(f) > -1) && (srdOn[b.id + ':m'] !== false || !m.source); }).slice(0, 60);
       if (!list.length) { pick.innerHTML = '<li class="empty">No match.</li>'; return; }
       list.forEach(function (m) {
         var li = el('li'), bb = el('button'); bb.type = 'button';
@@ -680,6 +689,7 @@
     s.onblur = function () { setTimeout(function () { pick.hidden = true; }, 150); };
     s.onkeydown = function (e) { if (e.key === 'Enter') { var f = pick.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape') s.blur(); };
     wrap.appendChild(s); wrap.appendChild(pick); addRow.appendChild(wrap);
+    addRow.appendChild(srdSwitch(b.id + ':m', function () { s.focus(); drawPick(); pick.hidden = false; }));
     addRow.appendChild(btn('+ Builder monster', 'Add the monster currently in the builder', function () {
       var cm = window.Monsters.current();
       addMonster(b, { ref: cm.saved ? cm.id : null, name: cm.name || 'Unnamed', data: cm.data });
