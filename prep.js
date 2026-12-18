@@ -168,6 +168,7 @@
     var open = btn('', 'Open', function () { openPrep(x.p, x.where); }, 'open');
     open.appendChild(el('b', '', (num ? num + '. ' : '') + (p.title || 'Untitled session')));
     open.appendChild(el('span', '', ' ' + [p.date, p.blocks.length + ' block' + (p.blocks.length === 1 ? '' : 's')].filter(Boolean).join(' · ')));
+    if (p.notes.trim()) open.appendChild(el('span', 'pnote', p.notes.trim()));
     if (x.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) open.appendChild(el('i', 'srdb', 'this browser'));
     li.appendChild(open);
     if (x.where === 'local' && cloudOK()) li.appendChild(btn('To cloud', 'Move this session prep to the cloud', function () { moveToCloud(x.p); }, 'ghost del'));
@@ -759,7 +760,7 @@
   function readHtml0(p, inCamp) {
     var cmp = inCamp ? null : campOfPrep(p);
     var h = inCamp ? '' : '<h2>' + esc(p.title || 'Untitled session') + '</h2>' + (p.date || cmp ? '<div class="sub">' + esc([cmp ? (cmp.name || 'Untitled campaign') : '', p.date].filter(Boolean).join(' · ')) + '</div>' : '');
-    if (p.notes) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';
+    if (p.notes && !inCamp) h += '<p class="pnotes">' + txtL(p.notes) + '</p>';   // in the campaign view the notes are under the session title
     var tot = coinStr(coinSum(p.blocks));
     if (tot) h += '<p class="rlootsum"><b class="k">Session loot</b> ' + esc(tot) + '</p>';
     p.blocks.forEach(function (b, i) {
@@ -953,7 +954,7 @@
     if (!ss.length) h += '<p class="rempty">No sessions yet.</p>';
     ss.forEach(function (x, i) {
       var p = x.p;
-      h += '<details class="rsess" data-sid="' + esc(p.id) + '"' + (openS[p.id] ? ' open' : '') + '><summary><h3><span class="rtype">Session ' + (i + 1) + '</span> ' + esc(p.title || 'Untitled session') + (p.date ? ' <small>' + esc(p.date) + '</small>' : '') + '</h3></summary><div class="rsbody">'
+      h += '<details class="rsess" data-sid="' + esc(p.id) + '"' + (openS[p.id] ? ' open' : '') + '><summary><h3><span class="rtype">Session ' + (i + 1) + '</span> ' + esc(p.title || 'Untitled session') + (p.date ? ' <small>' + esc(p.date) + '</small>' : '') + '</h3>' + (p.notes.trim() ? '<p class="pnotes rsnote">' + txtL(p.notes.trim()) + '</p>' : '') + '</summary><div class="rsbody">'
         + '<p class="rsopen"><button type="button" class="link ropen" data-sid="' + esc(p.id) + '">Open this session</button></p>'
         + readHtml(p, true) + '</div></details>';
     });
@@ -995,6 +996,7 @@
       var li = el('li'), ob = btn('', 'Open this session', function () { openPrep(x.p, x.where); }, 'open');
       ob.appendChild(el('b', '', (i + 1) + '. ' + (p.title || 'Untitled session')));
       ob.appendChild(el('span', '', ' ' + [p.date || 'no date', p.blocks.length + ' block' + (p.blocks.length === 1 ? '' : 's'), xp ? xp.toLocaleString('en-US') + ' XP' : ''].filter(Boolean).join(' · ')));
+      if (p.notes.trim()) ob.appendChild(el('span', 'pnote', p.notes.trim()));
       li.appendChild(ob); ul.appendChild(li);
     });
     if (!ss.length) ul.appendChild(el('li', 'empty', 'No sessions yet.'));
