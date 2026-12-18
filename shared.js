@@ -72,6 +72,14 @@ function removeBtn(what, hasContent, remove) {
   }, 'ghost rm');
 }
 
+// "Nothing here yet" with the next steps as buttons; each one clicks the button with that id
+function emptyState(text, actions) {
+  var d = el('div', 'vempty pemptystate'); d.appendChild(el('p', '', text));
+  var row = el('div', 'emptyacts');
+  (actions || []).forEach(function (a, i) { row.appendChild(btn(a[0], '', function () { var b = document.getElementById(a[1]); if (b) b.click(); }, i ? 'ghost' : '')); });
+  d.appendChild(row); return d;
+}
+
 // ---- Dialogs inside the page (instead of the browser's alert / confirm / prompt) ----
 // ecAlert(text), ecConfirm(text, okLabel, cancelLabel) -> Promise<true|false>,
 // ecPrompt(text, value) -> Promise<text|null>. Esc or the backdrop = cancel.

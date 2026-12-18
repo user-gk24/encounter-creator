@@ -122,6 +122,17 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .cdialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);max-width:340px;padding:18px}
 .cdialog::backdrop{background:rgba(0,0,0,.45)}
 .cdialog form{text-align:right;margin:0}
+/* Empty states with next steps */
+.pemptystate p{max-width:60ch;line-height:1.5}
+.emptyacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pemptyhint{margin:2px 0 8px}
+/* Folded people / locations (side column) */
+.pfold{padding:2px 8px;min-width:0;flex:none}
+.pfoldname{border-color:transparent;flex:1;min-width:0;text-align:left;display:flex;gap:8px;align-items:baseline;color:var(--ink);padding:4px 6px}
+.pfoldname b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pfoldkind{color:var(--mute);font-size:.85rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pfolded{padding-top:4px;padding-bottom:4px}
+legend .pfoldall{margin-left:8px;padding:1px 8px;font-size:.8rem}
 /* Dialogs inside the page + Undo bar (shared.js) */
 .ecdlg{max-width:min(460px,92vw)}
 .ecdlgtext{white-space:pre-line;margin:0 0 14px;line-height:1.45}

@@ -354,7 +354,7 @@
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
     if (campId) return drawCamp(root, sy);
-    if (!cur) { root.appendChild(el('p', 'vempty', 'Open a session prep from the list or create a new one.')); return; }
+    if (!cur) { root.appendChild(emptyState('Nothing open. Pick a session from the list, or start one: a session prep holds the scenes, encounters, riddles, people and places of one game night – a campaign groups several sessions and shares people and places between them.', [['New session prep', 'pNew'], ['New campaign', 'pNewCamp'], ['Import JSON…', 'pImport']])); return; }
     // Toolbar
     var bar = el('div', 'pbar');
     var seg = el('div', 'pseg');
@@ -417,16 +417,47 @@
     if (root.closest('.pane')) root.closest('.pane').scrollTop = sy;
   }
 
+  // Folded people / locations (only the name and type are shown), kept in this browser: { id: 1 }
+  function foldMap() { try { return JSON.parse(lsGet('ec-fold')) || {}; } catch (e) { return {}; } }
+  function isFolded(id) { return !!foldMap()[id]; }
+  function setFolded(ids, on) {
+    var m = foldMap(); ids.forEach(function (id) { if (on) m[id] = 1; else delete m[id]; });
+    var k = Object.keys(m); if (k.length > 500) k.slice(0, k.length - 500).forEach(function (id) { delete m[id]; });
+    lsSet('ec-fold', JSON.stringify(m));
+  }
+  function kindLine(kind, n) {   // the type shown next to a folded name
+    if (!n.adv) return '';
+    return kind === 'loc' ? ltypeOf(n) : [speciesOf(n), n.role].filter(Boolean).join(' · ');
+  }
   function drawListEditor(kind, own, onCh) {
     own = own || cur; onCh = onCh || changed;
     var K = KINDS[kind], arr = own[K.list], blocks = own.blocks || [];
-    var box = el('fieldset', K.cls); box.appendChild(el('legend', '', K.label + ' (' + arr.length + ')'));
+    var box = el('fieldset', K.cls); var lg = el('legend', '', K.label + ' (' + arr.length + ')'); box.appendChild(lg);
+    if (arr.length > 1) {   // fold / unfold all
+      var allF = arr.every(function (n) { return isFolded(n.id) && n.name.trim(); });
+      lg.appendChild(btn(allF ? 'Unfold all' : 'Fold all', allF ? 'Show all details' : 'Show only names and types', function () {
+        setFolded(arr.filter(function (n) { return n.name.trim(); }).map(function (n) { return n.id; }), !allF); draw();
+      }, 'ghost pfoldall'));
+    }
+    if (!arr.length) box.appendChild(el('p', 'hint pemptyhint', kind === 'npc'
+      ? 'Nobody yet – add the people the players may meet. In a block, “@Name” links to them.'
+      : 'No places yet – add where the session happens. In a block, “@Name” links to them.'));
     arr.forEach(function (n, i) {
       var row = el('div', K.row);
+      var folded = isFolded(n.id) && !!n.name.trim();   // an entry without a name is never folded
+      var fb = btn(folded ? '▸' : '▾', folded ? 'Show the details of ' + n.name : 'Fold (show only the name)', function () { setFolded([n.id], !folded); draw(); }, 'ghost pfold');
+      fb.setAttribute('aria-expanded', String(!folded));
+      if (folded) {
+        row.classList.add('pfolded');
+        var top0 = el('div', 'top'); top0.appendChild(fb);
+        var nb = btn('', 'Show the details of ' + n.name, function () { setFolded([n.id], false); draw(); }, 'ghost pfoldname');
+        nb.appendChild(el('b', '', n.name)); var kl = kindLine(kind, n); if (kl) nb.appendChild(el('span', 'pfoldkind', kl));
+        top0.appendChild(nb); row.appendChild(top0); box.appendChild(row); return;
+      }
       var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name', onCh);
       nm.addEventListener('change', function () { var n = drawN; afterClick(function () { if (drawN === n) draw(); }); });
       var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description', onCh);
-      var top = el('div', 'top'); top.appendChild(nm);
+      var top = el('div', 'top'); if (n.name.trim()) top.appendChild(fb); top.appendChild(nm);
       var cmpT = own.format !== 'EncounterCreatorCampaign' ? campOfPrep(own) : null;
       if (cmpT) top.appendChild(btn('To campaign', 'Move this ' + K.one + ' to the campaign "' + (cmpT.name || 'Untitled campaign') + '" – then every session of it can use it', function () { toCampaign(kind, n); }, 'ghost pcampbtn'));
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
@@ -1293,7 +1324,7 @@
   }
   function drawCamp(root, sy) {
     var c = curCamp();
-    if (!c) { campId = null; root.appendChild(el('p', 'vempty', 'Open a session prep from the list or create a new one.')); return; }
+    if (!c) { campId = null; root.appendChild(emptyState('Nothing open. Pick a session from the list, or start one: a session prep holds the scenes, encounters, riddles, people and places of one game night – a campaign groups several sessions and shares people and places between them.', [['New session prep', 'pNew'], ['New campaign', 'pNewCamp'], ['Import JSON…', 'pImport']])); return; }
     var bar = el('div', 'pbar');
     var seg = el('div', 'pseg');
     ['edit', 'read'].forEach(function (m) { seg.appendChild(btn(m === 'edit' ? 'Edit' : 'Read', m === 'edit' ? 'Edit mode' : 'Read mode for the table', function () { mode = m; lsSet('ec-prep-mode', m); draw(); }, mode === m ? '' : 'ghost')); });

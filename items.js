@@ -259,7 +259,7 @@
     drawN++;
     var root = $('iEditor'), pane = root.closest('.pane'), sy = pane ? pane.scrollTop : 0;
     root.innerHTML = '';
-    if (!cur) { root.appendChild(el('p', 'vempty', 'Open a magic item from the list or create a new one.')); return; }
+    if (!cur) { root.appendChild(emptyState('Nothing open. Pick a magic item from the list, or make your own – it can be shown in the Viewer and added to loot in Session Prep.', [['New magic item', 'iNew'], ['Import JSON…', 'iImport']])); return; }
     var bar = el('div', 'pbar');
     bar.appendChild(btn('Export JSON', 'Download this item as a JSON file', exportItem));
     bar.appendChild(btn('Download JPEG', 'Save the item card as an image', jpegItem, 'ghost mijpg'));

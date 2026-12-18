@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Encounter Creator</title>
 <script>try{var t=localStorage.getItem('ec-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
-<link rel="stylesheet" href="fonts.css?v=20261219d">
-<link rel="stylesheet" href="style.css?v=20261219d">
+<link rel="stylesheet" href="fonts.css?v=20261219e">
+<link rel="stylesheet" href="style.css?v=20261219e">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -107,7 +107,7 @@
 <button type="button" class="ghost" id="vPrint">Print</button>
 <button type="button" class="ghost" id="vClear">Clear all</button>
 </div>
-<p id="vEmpty" class="vempty">Nothing here yet. Add monsters or magic items from the list, import JSON files, or add the monster you are building.</p>
+<div id="vEmpty" class="vempty"><p>Nothing to show yet. Pick monsters or magic items from the list on the left, or:</p><div class="emptyacts"><button type="button" onclick="document.getElementById('vAddCurrent').click()">+ Monster from the Builder</button><button type="button" class="ghost" onclick="document.getElementById('vAddFiles').click()">Import JSON…</button></div></div>
 <div id="vGrid" class="vgrid"></div>
 </div>
 </section>
@@ -145,19 +145,19 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261219d"></script>
-<script src="shared.js?v=20261219d"></script>
-<script src="store.js?v=20261219d"></script>
-<script src="app.js?v=20261219d"></script>
-<script src="autosave.js?v=20261219d"></script>
-<script src="monsters.js?v=20261219d"></script>
-<script src="viewer.js?v=20261219d"></script>
-<script src="images.js?v=20261219d"></script>
-<script src="campaigns.js?v=20261219d"></script>
-<script src="prep.js?v=20261219d"></script>
-<script src="items.js?v=20261219d"></script>
-<script src="ui.js?v=20261219d"></script>
-<script src="formats.js?v=20261219d"></script>
-<script type="module" src="cloud.js?v=20261219d"></script>
+<script src="vendor/html2canvas.min.js?v=20261219e"></script>
+<script src="shared.js?v=20261219e"></script>
+<script src="store.js?v=20261219e"></script>
+<script src="app.js?v=20261219e"></script>
+<script src="autosave.js?v=20261219e"></script>
+<script src="monsters.js?v=20261219e"></script>
+<script src="viewer.js?v=20261219e"></script>
+<script src="images.js?v=20261219e"></script>
+<script src="campaigns.js?v=20261219e"></script>
+<script src="prep.js?v=20261219e"></script>
+<script src="items.js?v=20261219e"></script>
+<script src="ui.js?v=20261219e"></script>
+<script src="formats.js?v=20261219e"></script>
+<script type="module" src="cloud.js?v=20261219e"></script>
 </body>
 </html>
