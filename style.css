@@ -463,7 +463,7 @@ body.split .pside{max-height:calc(100dvh - 140px)}
 @media print{.psplit{display:none}.pread details.rblock > summary h3::before,.rside li > details > summary::before{content:none}}
 
 /* Images in session preps */
-.pimgsec.drop{outline:2px dashed var(--accent);outline-offset:2px}
+.pimgsec.drop,.pblock.drop{outline:2px dashed var(--accent);outline-offset:2px}
 .pimgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .pimgs:empty{display:none}
 .pimg{margin:0;display:grid;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px}
@@ -670,3 +670,7 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .qlpop .qlbody{max-height:60vh;overflow:auto;white-space:normal}
 .qlpop form{margin-top:12px;text-align:right}
 .pcampbtn{white-space:nowrap;flex:none}
+/* Images / Loot: added on demand; their heading has a ✕ */
+.psechead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.psechead .rm{padding:2px 8px}
+.paddsec{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}

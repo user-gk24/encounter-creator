@@ -508,12 +508,35 @@
     var ln = el('input', 'plocnote'); ln.placeholder = 'Details at this place (optional), e.g. north gate, at night'; var lnl = field('Location details', bindText(ln, b, 'locationNote')); lnl.classList.add('wide'); g.appendChild(lnl);
     var de = el('textarea', 'pdesc'); de.placeholder = 'What happens here …'; var dl = field('Description', bindText(de, b, 'description')); dl.classList.add('wide'); g.appendChild(dl);
     box.appendChild(g);
-    box.appendChild(drawImages(b));
+    // Images and Loot only when they have something or were added (empty ones are hidden again after a reload)
+    var showImg = b.images.length || openSec[b.id + ':img'], showLoot = hasLoot(b) || openSec[b.id + ':loot'];
+    if (showImg) box.appendChild(drawImages(b));
     if (hasMon(b.type)) box.appendChild(drawMonsters(b));
     if (hasRid(b.type)) box.appendChild(drawRiddle(b));
     if (hasStory(b.type)) box.appendChild(drawStory(b));
-    box.appendChild(drawLoot(b));
+    if (showLoot) box.appendChild(drawLoot(b));
+    if (!showImg || !showLoot) {
+      var ab = el('div', 'paddsec');
+      if (!showImg) ab.appendChild(btn('+ Images', 'Add pictures to this block (you can also drag & drop or paste them here)', function () { openSec[b.id + ':img'] = true; draw(); }, 'ghost'));
+      if (!showLoot) ab.appendChild(btn('+ Loot', 'Add loot to this block: coins, items, magic items', function () { openSec[b.id + ':loot'] = true; draw(); }, 'ghost'));
+      box.appendChild(ab);
+    }
+    // drag & drop pictures anywhere onto the block
+    box.addEventListener('dragover', function (e) { if (e.dataTransfer && [].some.call(e.dataTransfer.types || [], function (t) { return t === 'Files'; })) { e.preventDefault(); box.classList.add('drop'); } });
+    box.addEventListener('dragleave', function (e) { if (!box.contains(e.relatedTarget)) box.classList.remove('drop'); });
+    box.addEventListener('drop', function (e) { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); box.classList.remove('drop'); addImages(b, e.dataTransfer.files); });
     return box;
+  }
+  var openSec = {};   // Images / Loot sections opened in this page view (block id + ':img' / ':loot')
+  function hasLoot(b) { return b.items.length > 0 || lootTexts(b).length > 0 || !!coinStr(b.coins); }
+  // Section heading with ✕: hides the section; with content it asks first and then removes it
+  function secHead(title, what, has, clear, key) {
+    var h = el('div', 'pshead psechead'); h.appendChild(el('span', '', title));
+    h.appendChild(btn('✕', 'Remove ' + what + ' from this block', function () {
+      if (has() && !confirm('Remove ' + what + ' from this block?')) return;
+      openSec[key] = false; clear(); changed(true);
+    }, 'ghost rm'));
+    return h;
   }
 
   // ---- Images ----
@@ -543,7 +566,11 @@
     });
   }
   function drawImages(b) {
-    var sec = el('div', 'psec pimgsec'); sec.appendChild(el('div', 'pshead', 'Images'));
+    var sec = el('div', 'psec pimgsec');
+    sec.appendChild(secHead('Images', b.images.length === 1 ? 'the picture' : 'the ' + b.images.length + ' pictures', function () { return b.images.length > 0; }, function () {
+      var ids = b.images.map(function (x) { return x.id; }); b.images = [];
+      setTimeout(function () { ids.forEach(function (id) { if (!usedElsewhere(id)) ECImages.remove(id); }); }, 0);
+    }, b.id + ':img'));
     var grid = el('div', 'pimgs');
     b.images.forEach(function (x, i) {
       var f = el('figure', 'pimg');
@@ -573,10 +600,6 @@
     row.appendChild(btn('+ Image', 'Add pictures (e.g. a map)', function () { fi.click(); }, 'ghost paddimg'));
     row.appendChild(el('span', 'hint', 'or drag & drop / paste (Ctrl+V) while editing this block'));
     row.appendChild(fi); sec.appendChild(row);
-    // drag & drop onto the block
-    sec.addEventListener('dragover', function (e) { if (e.dataTransfer && [].some.call(e.dataTransfer.types || [], function (t) { return t === 'Files'; })) { e.preventDefault(); sec.classList.add('drop'); } });
-    sec.addEventListener('dragleave', function () { sec.classList.remove('drop'); });
-    sec.addEventListener('drop', function (e) { e.preventDefault(); sec.classList.remove('drop'); addImages(b, e.dataTransfer.files); });
     setTimeout(function () { hydrate(sec); }, 0);
     return sec;
   }
@@ -610,7 +633,10 @@
   }
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
   function drawLoot(b) {
-    var sec = el('div', 'psec ploot'); sec.appendChild(el('div', 'pshead', 'Loot'));
+    var sec = el('div', 'psec ploot');
+    sec.appendChild(secHead('Loot', 'the loot (coins, items, magic items)', function () { return hasLoot(b); }, function () {
+      b.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; b.loot = []; b.items = [];
+    }, b.id + ':loot'));
     // Coins: type a number or use the field's arrows
     var cr = el('div', 'pcoins');
     COINS.forEach(function (k) {
