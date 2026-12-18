@@ -430,12 +430,14 @@
   // ---- Basic / Advanced people and locations ----
   // Advanced only adds fields; switching back to Basic hides them but keeps them.
   var SPECIES = ['Aasimar', 'Dragonborn', 'Dwarf', 'Elf', 'Gnome', 'Goliath', 'Halfling', 'Human', 'Orc', 'Tiefling', 'Half-Elf', 'Half-Orc'];
+  var CTYPES = ['Humanoid', 'Aberration', 'Beast', 'Celestial', 'Construct', 'Dragon', 'Elemental', 'Fey', 'Fiend', 'Giant', 'Monstrosity', 'Ooze', 'Plant', 'Undead'];
+  var SIZES = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
   var ATTITUDES = [['friendly', 'Friendly'], ['neutral', 'Neutral'], ['hostile', 'Hostile']];
   var STATUSES = [['alive', 'Alive'], ['dead', 'Dead'], ['missing', 'Missing'], ['unknown', 'Unknown']];
   function labelOf(list, v) { var x = list.filter(function (y) { return y[0] === v; })[0]; return x ? x[1] : ''; }
   function speciesOf(n) { return n.species === 'custom' ? (n.speciesCustom || '').trim() : (n.species || ''); }
   function advDefaults(n) {
-    n.species = n.species || ''; n.speciesCustom = n.speciesCustom || ''; n.role = n.role || ''; n.attitude = n.attitude || ''; n.status = n.status || '';
+    n.ctype = n.ctype || ''; n.size = n.size || ''; n.species = n.species || ''; n.speciesCustom = n.speciesCustom || ''; n.role = n.role || ''; n.attitude = n.attitude || ''; n.status = n.status || '';
     n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
     return n;
   }
@@ -459,19 +461,23 @@
     var sp = selectOf(SPECIES.map(function (x) { return [x, x]; }).concat([['custom', 'Custom…']]), n.species, '— species —', function (v) { n.species = v; onCh(true); });
     g.appendChild(field('Species', sp));
     if (n.species === 'custom') { var cs = el('input'); cs.placeholder = 'e.g. Kenku'; g.appendChild(field('Custom species', bindText(cs, n, 'speciesCustom', onCh))); }
+    g.appendChild(field('Creature type', selectOf(CTYPES.map(function (x) { return [x, x]; }), n.ctype, '—', function (v) { n.ctype = v; onCh(); })));
+    g.appendChild(field('Size', selectOf(SIZES.map(function (x) { return [x, x]; }), n.size, '—', function (v) { n.size = v; onCh(); })));
     var ro = el('input'); ro.placeholder = 'e.g. Innkeeper'; g.appendChild(field('Role', bindText(ro, n, 'role', onCh)));
     g.appendChild(field('Attitude', selectOf(ATTITUDES, n.attitude, '—', function (v) { n.attitude = v; onCh(); })));
     g.appendChild(field('Status', selectOf(STATUSES, n.status, '—', function (v) { n.status = v; onCh(); })));
     w.appendChild(g);
+    var kSb = n.id + ':sb', kInv = n.id + ':inv', who = (n.name || 'this person').trim() || 'this person';
+    var showSb = !!n.monster || openSec[kSb], showInv = hasLoot(n) || openSec[kInv];
     // Stat block: a monster from the Builder (a copy is kept for share links and deleted monsters)
-    var sb = el('div', 'psec pnpcsb'); sb.appendChild(el('div', 'pshead', 'Stat block'));
+    var sb = el('div', 'psec pnpcsb');
+    sb.appendChild(secHead('Stat block', 'the stat block', function () { return !!n.monster; }, function () { n.monster = null; }, kSb, function () { onCh(true); }, who));
     if (n.monster) {
       var li = el('div', 'pnpcmon'), d = monNow(n.monster) || {};
       var ob = btn('', 'Show or hide the stat block', function () { var x = li.querySelector('.sb'); if (x) x.remove(); else li.appendChild(card('monster', function () { return monNow(n.monster); })); }, 'open');
       ob.appendChild(el('b', '', (d.basic && d.basic.name) || n.monster.name || 'Unnamed monster'));
       ob.appendChild(el('span', '', n.monster.ref && window.Monsters && Monsters.find(n.monster.ref) ? '' : ' · copy'));
       var top = el('div', 'top'); top.appendChild(ob);
-      top.appendChild(btn('✕', 'Unlink the stat block (the monster stays in your list)', function () { n.monster = null; onCh(true); }, 'ghost rm'));
       li.appendChild(top); sb.appendChild(li);
     } else {
       var key = 'npc:' + n.id, row = el('div', 'paddmon'), wrap = el('div', 'vpick');
@@ -498,15 +504,23 @@
       row.appendChild(srdSwitch(key, function () { s.focus(); drawPick(); pick.hidden = false; }));
       sb.appendChild(row);
     }
-    w.appendChild(sb);
-    var inv = el('div', 'psec pinv'); inv.appendChild(el('div', 'pshead', 'Inventory'));
+    if (showSb) w.appendChild(sb);
+    var inv = el('div', 'psec pinv');
+    inv.appendChild(secHead('Inventory', 'the inventory', function () { return hasLoot(n); }, function () { n.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = []; n.items = []; }, kInv, function () { onCh(true); }, who));
     lootFields(inv, n, 'inv:' + n.id, function () { onCh(); }, function () { onCh(true); });
-    w.appendChild(inv);
+    if (showInv) w.appendChild(inv);
+    if (!showSb || !showInv) {
+      var ab = el('div', 'paddsec');
+      if (!showSb) ab.appendChild(btn('+ Stat block', 'Link a monster from your list as stat block', function () { openSec[kSb] = true; onCh(true); }, 'ghost'));
+      if (!showInv) ab.appendChild(btn('+ Inventory', 'Coins, items and magic items this person carries', function () { openSec[kInv] = true; onCh(true); }, 'ghost'));
+      w.appendChild(ab);
+    }
     return w;
   }
   // Read mode: the extra lines of an advanced person (side list and popup)
   function personRead(n) {
-    var h = '', facts = [n.role, labelOf(ATTITUDES, n.attitude), labelOf(STATUSES, n.status)].filter(Boolean);
+    var kind = [n.size, n.ctype ? n.ctype.toLowerCase() : ''].filter(Boolean).join(' ');
+    var h = '', facts = [kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : '', n.role, labelOf(ATTITUDES, n.attitude), labelOf(STATUSES, n.status)].filter(Boolean);
     if (facts.length) h += '<p class="rfacts">' + esc(facts.join(' · ')) + '</p>';
     var inv = [coinStr(n.coins)].concat(lootTexts(n)).concat((n.items || []).map(function (x) { return itemNow(x).name || 'Unnamed item'; })).filter(Boolean);
     if (inv.length) h += '<p class="rinv"><b class="k">Inventory</b> ' + esc(inv.join(' · ')) + '</p>';
@@ -629,11 +643,12 @@
   var openSec = {};   // Images / Loot sections opened in this page view (block id + ':img' / ':loot')
   function hasLoot(b) { return b.items.length > 0 || lootTexts(b).length > 0 || !!coinStr(b.coins); }
   // Section heading with ✕: hides the section; with content it asks first and then removes it
-  function secHead(title, what, has, clear, key) {
+  function secHead(title, what, has, clear, key, chg, where) {
+    where = where || 'this block';
     var h = el('div', 'pshead psechead'); h.appendChild(el('span', '', title));
-    h.appendChild(btn('✕', 'Remove ' + what + ' from this block', function () {
-      if (has() && !confirm('Remove ' + what + ' from this block?')) return;
-      openSec[key] = false; clear(); changed(true);
+    h.appendChild(btn('✕', 'Remove ' + what + ' from ' + where, function () {
+      if (has() && !confirm('Remove ' + what + ' from ' + where + '?')) return;
+      openSec[key] = false; clear(); if (chg) chg(); else changed(true);
     }, 'ghost rm'));
     return h;
   }
