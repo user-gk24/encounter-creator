@@ -689,3 +689,9 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .rinv{margin:4px 0}
 .rnpcsb{background:none;border:1px solid currentColor;border-radius:4px;padding:2px 8px;cursor:pointer;font:inherit;color:inherit}
 .rpath{margin:2px 0 4px}
+/* World view (campaign locations as a tree) */
+.rworld,.rworld ul{list-style:none;margin:0;padding-left:0}
+.rworld ul{padding-left:18px;border-left:1px dotted var(--line);margin-left:6px}
+.rworld li{margin:2px 0}
+.rworld summary{cursor:pointer}
+.rworld .rwleaf{display:inline-block;padding-left:14px}

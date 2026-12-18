@@ -416,7 +416,7 @@
       row.appendChild(top);
       row.appendChild(modeSwitch(n, onCh, kind));
       row.appendChild(ds);
-      if (kind === 'npc' && n.adv) row.appendChild(personAdv(n, onCh));
+      if (kind === 'npc' && n.adv) row.appendChild(personAdv(n, onCh, own));
       if (kind === 'loc' && n.adv) row.appendChild(locationAdv(n, own, onCh));
       box.appendChild(row);
     });
@@ -456,7 +456,7 @@
     s.value = value || ''; s.onchange = function () { onPick(s.value); }; return s;
   }
   function monNow(m) { var f = m && m.ref && window.Monsters && Monsters.find ? Monsters.find(m.ref) : null; return f ? f.data : (m ? m.data : null); }
-  function personAdv(n, onCh) {
+  function personAdv(n, onCh, own) {
     advDefaults(n);
     var w = el('div', 'padv'), g = el('div', 'grid');
     var sp = selectOf(SPECIES.map(function (x) { return [x, x]; }).concat([['custom', 'Custom…']]), n.species, '— species —', function (v) { n.species = v; onCh(true); });
@@ -467,6 +467,7 @@
     var ro = el('input'); ro.placeholder = 'e.g. Innkeeper'; g.appendChild(field('Role', bindText(ro, n, 'role', onCh)));
     g.appendChild(field('Attitude', selectOf(ATTITUDES, n.attitude, '—', function (v) { n.attitude = v; onCh(); })));
     g.appendChild(field('Status', selectOf(STATUSES, n.status, '—', function (v) { n.status = v; onCh(); })));
+    g.appendChild(field('Found at', selectOf(pool('loc', own).map(function (x) { return [x.id, x.name || 'Unnamed location']; }), n.foundAt, '— nowhere in particular —', function (v) { n.foundAt = v; onCh(); })));
     w.appendChild(g);
     var kSb = n.id + ':sb', kInv = n.id + ':inv', who = (n.name || 'this person').trim() || 'this person';
     var showSb = !!n.monster || openSec[kSb], showInv = hasLoot(n) || openSec[kInv];
@@ -521,7 +522,11 @@
   // ---- Advanced locations: type, environment, inside (layer above), capital ----
   var LTYPES = ['Plane', 'Continent', 'Region', 'Country / Kingdom', 'Province', 'City', 'Town', 'Village', 'Hamlet', 'District', 'Castle / Fortress', 'Temple', 'Tavern / Inn', 'Shop', 'Building', 'Ruin', 'Dungeon', 'Cave', 'Forest', 'Mountain', 'Lake / River', 'Island', 'Road'];
   var ENVS = ['Any', 'Arctic', 'Coastal', 'Desert', 'Forest', 'Grassland', 'Hill', 'Mountain', 'Planar', 'Swamp', 'Underdark', 'Underwater', 'Urban'];
-  function locDefaults(n) { ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf'].forEach(function (k) { n[k] = n[k] || ''; }); return n; }
+  function locDefaults(n) {
+    ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf'].forEach(function (k) { n[k] = n[k] || ''; });
+    n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
+    return n;
+  }
   function ltypeOf(n) { return !n.adv ? '' : n.ltype === 'custom' ? (n.ltypeCustom || '').trim() : (n.ltype || ''); }
   function envOf(n) { return !n.adv ? '' : n.env === 'custom' ? (n.envCustom || '').trim() : (n.env || ''); }
   function locById(list, id) { return id ? list.filter(function (x) { return x.id === id; })[0] || null : null; }
@@ -546,10 +551,17 @@
     var anc = ancestors(n, list);
     if (anc.length) g.appendChild(field('Capital of', selectOf(anc.map(function (a) { return [a.id, a.name || 'Unnamed location']; }), anc.some(function (a) { return a.id === n.capitalOf; }) ? n.capitalOf : '', '— not a capital —', function (v) { n.capitalOf = v; onCh(); })));
     w.appendChild(g);
+    // Treasure: coins, items and magic items kept at this place (added with a button)
+    var kT = n.id + ':tre', showT = hasLoot(n) || openSec[kT];
+    var tr = el('div', 'psec pinv ptreas');
+    tr.appendChild(secHead('Treasure', 'the treasure', function () { return hasLoot(n); }, function () { n.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = []; n.items = []; }, kT, function () { onCh(true); }, (n.name || 'this location').trim() || 'this location'));
+    lootFields(tr, n, 'tre:' + n.id, function () { onCh(); }, function () { onCh(true); });
+    if (showT) w.appendChild(tr);
+    else { var ab = el('div', 'paddsec'); ab.appendChild(btn('+ Treasure', 'Coins, items and magic items kept at this place', function () { openSec[kT] = true; onCh(true); }, 'ghost')); w.appendChild(ab); }
     return w;
   }
-  // Read mode: path, environment, capital and the places inside (side list and popup)
-  function locationRead(n, list) {
+  // Read mode: path, environment, capital, places inside, people there and treasure (side list and popup)
+  function locationRead(n, list, npcs) {
     var h = '', anc = ancestors(n, list).reverse();
     if (anc.length) h += '<p class="rpath">' + anc.concat([n]).map(function (x) { return (x === n ? '<b>' : '') + esc(x.name || 'Unnamed location') + (isCapital(x, list) ? ' (capital)' : '') + (x === n ? '</b>' : ''); }).join(' → ') + '</p>';
     var facts = [ltypeOf(n), envOf(n)].filter(Boolean);
@@ -558,13 +570,21 @@
     if (caps.length) h += '<p><b class="k">Capital</b> ' + caps.map(function (x) { return esc(x.name || 'Unnamed location'); }).join(', ') + '</p>';
     var kids = list.filter(function (x) { return x.adv && x.parent === n.id && x.id !== n.id; });
     if (kids.length) h += '<p><b class="k">Places here</b> ' + kids.map(function (x) { return esc(x.name || 'Unnamed location') + (ltypeOf(x) ? ' <span class="rspec">(' + esc(ltypeOf(x)) + ')</span>' : ''); }).join(', ') + '</p>';
+    var who = (npcs || []).filter(function (x) { return x.adv && x.foundAt === n.id; });
+    if (who.length) h += '<p><b class="k">People here</b> ' + who.map(function (x) { return ql('npc', x.id, esc(x.name || 'Unnamed person')); }).join(', ') + '</p>';
+    if (n.adv) {
+      var tre = [coinStr(n.coins)].concat(lootTexts(n)).concat((n.items || []).map(function (x) { return itemNow(x).name || 'Unnamed item'; })).filter(Boolean);
+      if (tre.length) h += '<p class="rinv"><b class="k">Treasure</b> ' + esc(tre.join(' · ')) + '</p>';
+    }
     return h;
   }
   // Read mode: the extra lines of an advanced person (side list and popup)
-  function personRead(n) {
+  function personRead(n, locs) {
     var kind = [n.size, n.ctype ? n.ctype.toLowerCase() : ''].filter(Boolean).join(' ');
     var h = '', facts = [kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : '', n.role, labelOf(ATTITUDES, n.attitude), labelOf(STATUSES, n.status)].filter(Boolean);
     if (facts.length) h += '<p class="rfacts">' + esc(facts.join(' · ')) + '</p>';
+    var at = locById(locs || [], n.foundAt);
+    if (at) h += '<p><b class="k">Found at</b> ' + ql('loc', at.id, esc(at.name || 'Unnamed location')) + '</p>';
     var inv = [coinStr(n.coins)].concat(lootTexts(n)).concat((n.items || []).map(function (x) { return itemNow(x).name || 'Unnamed item'; })).filter(Boolean);
     if (inv.length) h += '<p class="rinv"><b class="k">Inventory</b> ' + esc(inv.join(' · ')) + '</p>';
     if (n.monster) { var d = monNow(n.monster) || {}; h += '<p><button type="button" class="rnpcsb" data-id="' + esc(n.id) + '">Stat block: ' + esc((d.basic && d.basic.name) || n.monster.name || 'Monster') + '</button></p>'; sideMons[n.id] = n.monster; }
@@ -1062,7 +1082,7 @@
           + (k === 'loc' && ltypeOf(n) ? ' <span class="rspec">· ' + esc(ltypeOf(n)) + (isCapital(n, arr) ? ', capital' : '') + '</span>' : '')
           + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>'
           + (function () {
-            var x = (k === 'npc' && n.adv ? personRead(n) : '') + (k === 'loc' ? locationRead(n, arr) : '') + (n.description ? txtL(n.description) : '');
+            var x = (k === 'npc' && n.adv ? personRead(n, pool('loc', p)) : '') + (k === 'loc' ? locationRead(n, arr, pool('npc', p)) : '') + (n.description ? txtL(n.description) : '');
             return x ? '<div>' + x + '</div>' : '<div class="rempty">No description.</div>';
           })() + '</details></li>';
       }).join('') + '</ul>'
@@ -1183,6 +1203,22 @@
     return out;
   }
   function lootTotal(lo) { var t = { cp: 0, sp: 0, gp: 0, pp: 0 }; lo.forEach(function (l) { COINS.forEach(function (k) { t[k[0]] += l.coins[k[0]]; }); }); return coinStr(t); }
+  // World: the campaign's locations as a tree (by "Inside"); links in Read mode
+  function worldHtml(c, links) {
+    var list = c.locations || [], kids = {}, roots = [];
+    list.forEach(function (x) { var up = x.adv ? locById(list, x.parent) : null; if (up && up !== x) (kids[up.id] = kids[up.id] || []).push(x); else roots.push(x); });
+    if (!list.length) return '<p class="rempty">No locations in the campaign yet.</p>';
+    var seen = {};
+    function node(x) {
+      if (seen[x.id]) return ''; seen[x.id] = 1;
+      var nm = esc(x.name || 'Unnamed location'), lab = (links ? ql('loc', x.id, nm) : '<b>' + nm + '</b>')
+        + (ltypeOf(x) ? ' <span class="rspec">' + esc(ltypeOf(x)) + '</span>' : '') + (isCapital(x, list) ? ' <i class="ctag">capital</i>' : '');
+      var ch = (kids[x.id] || []).map(node).join('');
+      return '<li>' + (ch ? '<details open><summary>' + lab + '</summary><ul>' + ch + '</ul></details>' : '<span class="rwleaf">' + lab + '</span>') + '</li>';
+    }
+    var out = roots.map(node).join('') + list.filter(function (x) { return !seen[x.id]; }).map(node).join('');   // loops: shown at the end
+    return '<ul class="rworld">' + out + '</ul>';
+  }
   function campReadHtml(c) {
     var ss = sessionsOf(c.id), h = '<h2>' + esc(c.name || 'Untitled campaign') + '</h2><div class="sub">Campaign · ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + '</div>';
     var prev = ctx; ctx = c;
@@ -1198,6 +1234,7 @@
         return '<li><b>' + l.n + '. ' + esc(l.p.title || 'Untitled session') + ':</b> ' + esc(l.text) + '</li>';
       }).join('') + '</ul>' + (lootTotal(lo) ? '<p class="rlootsum"><b class="k">All coins</b> ' + esc(lootTotal(lo)) + '</p>' : '') : '<p class="rempty">No loot in the sessions yet.</p>');
     }
+    if (c.locations.length) h += '<h3 class="rch">World</h3>' + worldHtml(c, true);
     ctx = prev;
     h += '<h3 class="rch">Sessions</h3>';
     if (!ss.length) h += '<p class="rempty">No sessions yet.</p>';
@@ -1280,6 +1317,12 @@
       if (lootTotal(lo)) fl.appendChild(el('p', 'rlootsum', 'All coins: ' + lootTotal(lo)));
     }
     main.appendChild(fl);
+    if (c.locations.length) {
+      var fw = el('fieldset', 'pworld'); fw.appendChild(el('legend', '', 'World'));
+      var wd = el('div'); wd.innerHTML = worldHtml(c, false); fw.appendChild(wd);
+      fw.appendChild(el('p', 'hint', 'Built from the locations: set “Advanced” and “Inside” to place one in another.'));
+      main.appendChild(fw);
+    }
     side.appendChild(drawListEditor('npc', c, campChanged)); side.appendChild(drawListEditor('loc', c, campChanged));
     if (root.closest('.pane')) root.closest('.pane').scrollTop = sy;
   }
