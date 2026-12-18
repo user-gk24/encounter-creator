@@ -129,6 +129,14 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .offchip{display:inline-block;margin-right:10px;padding:2px 8px;border-radius:10px;background:#8a5a00;color:#fff;font-size:.8rem;vertical-align:middle;cursor:help}
 .offchip[hidden]{display:none}
 @media print{.nudgebar,.offchip{display:none!important}}
+/* Templates + "Copy to…" dialogs */
+.ptpl{width:min(480px,94vw);max-width:none}
+.ptpl h3{margin:0 0 8px}
+.ptpllist{list-style:none;margin:0 0 10px;padding:0;max-height:60vh;overflow:auto}
+.ptpllist li{display:flex;gap:6px;align-items:center;margin:4px 0}
+.ptplbtn{flex:1;display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px;padding:6px 10px;color:var(--ink)}
+.ptplbtn .hint{font-size:.82rem}
+.ptpllist .ptplhead{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin:10px 2px 2px}
 /* Encounter difficulty (combat blocks) */
 .pdiff{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 6px;font-size:.92rem}
 .pdiff .k{font-weight:bold;color:var(--sb-red)}

@@ -300,6 +300,117 @@
     var t = $('pEditor').querySelector('.ptitle'); if (t) t.focus();
   }
   $('pNew').onclick = function () { newSession(''); };
+  if ($('pTpl')) $('pTpl').onclick = function () { templateDialog(''); };
+
+  // ---- Templates: a new session with a ready set of blocks ----
+  // Own templates ("Save as template") are kept in this browser: blocks, people and places of a session
+  // (no title, date, notes, campaign or pictures).
+  var BUILTIN = [
+    { name: 'Empty', about: 'One story block to start with.', blocks: [['story', '']] },
+    { name: 'Social evening', about: 'Talking, rumours and a small mystery.', blocks: [['story', 'Arrival'], ['story', 'Meeting the locals'], ['lore', 'Rumours and leads'], ['riddle', 'A small mystery'], ['story', 'Hooks for next time']] },
+    { name: 'Combat night', about: 'A skirmish, the main fight and the aftermath.', blocks: [['story', 'Setup'], ['combat', 'Skirmish'], ['combat', 'Main fight'], ['story', 'Aftermath and loot']] },
+    { name: 'Dungeon crawl', about: 'Entrance, traps, guards, the boss and the treasure.', blocks: [['story', 'The entrance'], ['riddle', 'Trap or puzzle'], ['combat', 'Guards'], ['combat+riddle', 'Inner sanctum'], ['combat', 'The boss'], ['story', 'Treasure and the way out']] }
+  ];
+  function ownTemplates() { try { return JSON.parse(lsGet('ec-templates')) || []; } catch (e) { return []; } }
+  function setOwnTemplates(l) { if (!lsSet('ec-templates', JSON.stringify(l))) ecAlert('Could not save in this browser: its storage is full or blocked.'); }
+  // fresh ids for blocks, people and places (links between them follow)
+  function freshIds(o) {
+    var j = JSON.stringify(o);
+    (o.npcs || []).concat(o.locations || []).concat(o.blocks || []).forEach(function (x) { if (x.id) j = j.split('"' + x.id + '"').join('"' + newId() + '"'); });
+    return JSON.parse(j);
+  }
+  function saveTemplate() {
+    if (!cur) return;
+    ecPrompt('Name of the template (kept in this browser):', cur.title || 'My template').then(function (name) {
+      if (!name || !name.trim()) return;
+      var t = JSON.parse(JSON.stringify({ blocks: cur.blocks, npcs: cur.npcs, locations: cur.locations }));
+      t.blocks.forEach(function (b) { b.images = []; });
+      t.id = newId(); t.name = name.trim(); t.about = t.blocks.length + ' block' + (t.blocks.length === 1 ? '' : 's') + (t.npcs.length + t.locations.length ? ', ' + (t.npcs.length + t.locations.length) + ' people and places' : '');
+      var l = ownTemplates(); l.unshift(t); setOwnTemplates(l); msg('Saved as the template "' + t.name + '".');
+    });
+  }
+  function fromTemplate(t, cid) {
+    newSession(cid);
+    if (t.blocks.length && Array.isArray(t.blocks[0])) cur.blocks = t.blocks.map(function (x) { var b = newBlock(x[0]); b.title = x[1]; return b; });
+    else { var o = freshIds({ blocks: t.blocks, npcs: t.npcs || [], locations: t.locations || [] }); cur.blocks = o.blocks; cur.npcs = o.npcs; cur.locations = o.locations; }
+    cur = normalize(cur);
+    if (t.name !== 'Empty' || !Array.isArray(t.blocks[0])) schedule();   // saved now (an empty one only once something is entered)
+    draw(); drawList();
+    var ti = $('pEditor').querySelector('.ptitle'); if (ti) ti.focus();
+  }
+  function templateDialog(cid) {
+    var dl = el('dialog', 'cdialog ptpl'); dl.setAttribute('aria-label', 'New session from a template');
+    dl.appendChild(el('h3', '', 'New session from a template'));
+    var ul = el('ul', 'ptpllist');
+    function row(t, own) {
+      var li = el('li');
+      var b = btn('', 'New session: ' + t.name, function () { dl.close(); fromTemplate(t, cid); }, 'ghost ptplbtn');
+      b.appendChild(el('b', '', t.name)); b.appendChild(el('span', 'hint', t.about || '')); li.appendChild(b);
+      if (own) li.appendChild(btn('✕', 'Delete the template "' + t.name + '"', function () {
+        var l = ownTemplates(), i = l.findIndex(function (x) { return x.id === t.id; }); if (i < 0) return;
+        var x = l.splice(i, 1)[0]; setOwnTemplates(l); li.remove();
+        ECUndo.offer('the template "' + t.name + '"', function () { var m = ownTemplates(); m.splice(Math.min(i, m.length), 0, x); setOwnTemplates(m); });
+      }, 'ghost rm'));
+      ul.appendChild(li);
+    }
+    BUILTIN.forEach(function (t) { row(t, false); });
+    var own = ownTemplates();
+    if (own.length) { ul.appendChild(el('li', 'ptplhead', 'My templates (this browser)')); own.forEach(function (t) { row(t, true); }); }
+    dl.appendChild(ul);
+    dl.appendChild(el('p', 'hint', own.length ? '' : 'Tip: “Save as template” in an open session makes your own.'));
+    var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', 'ghost', 'Cancel')); dl.appendChild(f);
+    dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
+    dl.addEventListener('close', function () { dl.remove(); });
+    document.body.appendChild(dl); dl.showModal();
+  }
+
+  // ---- "Copy to…": a block into another session, with the people and places it uses ----
+  function copyDialog(b) {
+    var dl = el('dialog', 'cdialog ptpl'); dl.setAttribute('aria-label', 'Copy the block to another session');
+    dl.appendChild(el('h3', '', 'Copy “' + (b.title || typeName(b)) + '” to …'));
+    var ul = el('ul', 'ptpllist'), camps = {}, list = allPreps().filter(function (x) { return !cur || x.p.id !== cur.id; });
+    (window.ECCampaigns ? ECCampaigns.list() : []).forEach(function (x) { camps[x.p.id] = x.p.name || 'Untitled campaign'; });
+    list.sort(function (a, c) { var ka = (camps[a.p.campaignId] || '~') + '|' + (a.p.date || '') + (a.p.title || ''), kc = (camps[c.p.campaignId] || '~') + '|' + (c.p.date || '') + (c.p.title || ''); return ka < kc ? -1 : ka > kc ? 1 : 0; });
+    var last = null;
+    list.forEach(function (x) {
+      var g = camps[x.p.campaignId] || 'No campaign';
+      if (g !== last) { ul.appendChild(el('li', 'ptplhead', g)); last = g; }
+      var li = el('li'), bt = btn('', 'Copy to "' + (x.p.title || 'Untitled session') + '"', function () { dl.close(); copyBlockTo(b, x); }, 'ghost ptplbtn');
+      bt.appendChild(el('b', '', x.p.title || 'Untitled session')); if (x.p.date) bt.appendChild(el('span', 'hint', x.p.date));
+      li.appendChild(bt); ul.appendChild(li);
+    });
+    if (!list.length) ul.appendChild(el('li', 'empty', 'There is no other session yet.'));
+    dl.appendChild(ul);
+    var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', 'ghost', 'Cancel')); dl.appendChild(f);
+    dl.addEventListener('click', function (e) { if (e.target === dl) dl.close(); });
+    dl.addEventListener('close', function () { dl.remove(); });
+    document.body.appendChild(dl); dl.showModal();
+  }
+  function copyBlockTo(b, x) {
+    var src = cur, t = normalize(JSON.parse(JSON.stringify(x.p))), nb = JSON.parse(JSON.stringify(b)); nb.id = newId();
+    // what the block uses: its location, story parts and @mentions
+    var used = {}, txt = JSON.stringify(nb).toLowerCase();
+    if (nb.locationId) used[nb.locationId] = 'loc';
+    nb.story.forEach(function (s) { if (s.npcId) used[s.npcId] = 'npc'; if (s.locId) used[s.locId] = 'loc'; });
+    ['npc', 'loc'].forEach(function (k) { pool(k, src).forEach(function (n) { if (n.name.trim() && txt.indexOf('@' + n.name.trim().toLowerCase()) > -1) used[n.id] = k; }); });
+    var added = [], j = null;
+    Object.keys(used).forEach(function (id) {
+      var k = used[id], n = pool(k, src).filter(function (y) { return y.id === id; })[0]; if (!n) return;
+      var there = pool(k, t);
+      if (there.some(function (y) { return y.id === id; })) return;   // already there (e.g. the same campaign)
+      var same = there.filter(function (y) { return y.name.trim() && y.name.trim().toLowerCase() === n.name.trim().toLowerCase(); })[0];
+      if (same) { j = JSON.stringify(nb).split('"' + id + '"').join('"' + same.id + '"'); nb = JSON.parse(j); return; }   // use theirs
+      t[KINDS[k].list].push(JSON.parse(JSON.stringify(n))); added.push(n.name || KINDS[k].one);
+    });
+    t.blocks.push(nb); t.updated = Date.now();
+    var pics = (nb.images || []).map(function (im) { return im.id; });
+    Promise.resolve(x.where === 'cloud' ? Promise.all(pics.map(function (id) { return ECImages.toCloud(id); })) : null)
+      .then(function () { return S.put(t, x.where); })
+      .then(function () {
+        drawList();
+        msg('Copied to "' + (t.title || 'Untitled session') + '"' + (added.length ? ' with ' + added.join(', ') : '') + '.');
+      }, function (e) { ecAlert('Could not copy: ' + e.message); });
+  }
   // New campaign: an empty campaign page with the name field focused; saved once something is entered
   $('pNewCamp').onclick = function () {
     if (pending()) persistNow();
@@ -415,6 +526,7 @@
       bar.appendChild(btn('Collapse all', 'Close all blocks and entries', function () { setAll(false); }));
     }
     bar.appendChild(btn('Export JSON', 'Download this session prep as a JSON file', exportPrep));
+    bar.appendChild(btn('Save as template', 'Keep the blocks, people and places of this session as a template for new sessions', saveTemplate));
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
     bar.appendChild(btn('Versions', 'Earlier versions of this session prep (stored in this browser)', showVersions));
     if (cloudOK()) { var shb = btn('Share', 'Copy a read-only link anyone can open', function () { sharePrep(shb); }); bar.appendChild(shb); }
@@ -790,6 +902,7 @@
     if (b.type === 'other') { var ct = el('input', 'pctype'); ct.placeholder = 'Own type, e.g. Shopping'; bindText(ct, b, 'customType'); ct.addEventListener('input', function () { lg.textContent = (i + 1) + '. ' + typeName(b) + (b.title ? ' – ' + b.title : ''); }); top.appendChild(ct); }
     top.appendChild(btn('▲', 'Move up', function () { move(cur.blocks, i, -1); }));
     top.appendChild(btn('▼', 'Move down', function () { move(cur.blocks, i, 1); }));
+    top.appendChild(btn('Copy to…', 'Copy this block into another session', function () { copyDialog(b); }));
     top.appendChild(btn('Duplicate', 'Duplicate block', function () { var c = JSON.parse(JSON.stringify(b)); c.id = newId(); cur.blocks.splice(i + 1, 0, c); changed(true); }));
     top.appendChild(btn(collapsed[b.id] ? 'Expand' : 'Collapse', 'Show or hide the details', function () { collapsed[b.id] = !collapsed[b.id]; draw(); }));
     top.appendChild(removeBtn('block', function () {
@@ -1389,6 +1502,7 @@
     bar.appendChild(btn('Export campaign', 'Download the campaign with all its sessions as one JSON file', function () { exportCamp(c); }));
     bar.appendChild(btn('Print', 'Print the read view', printPrep));
     bar.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }));
+    bar.appendChild(btn('From template…', 'New session in this campaign, from a template', function () { templateDialog(c.id); }));
     var cs = ECCampaigns.status(), wh = el('span', 'pwhere ' + cs[1], cs[0]); wh.id = 'cWhere'; bar.appendChild(wh);
     root.appendChild(bar);
     if (mode === 'read') { var rv = el('div', 'preadwrap'); rv.id = 'pRead'; root.appendChild(rv); drawRead(); if (root.closest('.pane')) root.closest('.pane').scrollTop = sy; return; }
