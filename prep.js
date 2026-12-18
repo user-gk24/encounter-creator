@@ -413,7 +413,11 @@
         });
         arr.splice(i, 1); onCh(true);
       }, 'ghost rm'));
-      row.appendChild(top); row.appendChild(ds); box.appendChild(row);
+      row.appendChild(top);
+      if (kind === 'npc') row.appendChild(modeSwitch(n, onCh));
+      row.appendChild(ds);
+      if (kind === 'npc' && n.adv) row.appendChild(personAdv(n, onCh));
+      box.appendChild(row);
     });
     box.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
       arr.push({ id: newId(), name: '', description: '' }); onCh(true);
@@ -422,6 +426,101 @@
     return box;
   }
   function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  // ---- Basic / Advanced people and locations ----
+  // Advanced only adds fields; switching back to Basic hides them but keeps them.
+  var SPECIES = ['Aasimar', 'Dragonborn', 'Dwarf', 'Elf', 'Gnome', 'Goliath', 'Halfling', 'Human', 'Orc', 'Tiefling', 'Half-Elf', 'Half-Orc'];
+  var ATTITUDES = [['friendly', 'Friendly'], ['neutral', 'Neutral'], ['hostile', 'Hostile']];
+  var STATUSES = [['alive', 'Alive'], ['dead', 'Dead'], ['missing', 'Missing'], ['unknown', 'Unknown']];
+  function labelOf(list, v) { var x = list.filter(function (y) { return y[0] === v; })[0]; return x ? x[1] : ''; }
+  function speciesOf(n) { return n.species === 'custom' ? (n.speciesCustom || '').trim() : (n.species || ''); }
+  function advDefaults(n) {
+    n.species = n.species || ''; n.speciesCustom = n.speciesCustom || ''; n.role = n.role || ''; n.attitude = n.attitude || ''; n.status = n.status || '';
+    n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
+    return n;
+  }
+  function modeSwitch(n, onCh) {
+    var w = el('div', 'pmode'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Basic or advanced');
+    [['Basic', false], ['Advanced', true]].forEach(function (x) {
+      var b = btn(x[0], x[1] ? 'More fields: species, role, stat block, inventory …' : 'Just name and description (advanced details are kept)', function () { if (!!n.adv === x[1]) return; n.adv = x[1]; if (x[1]) advDefaults(n); onCh(true); }, 'ghost');
+      b.setAttribute('aria-pressed', String(!!n.adv === x[1])); w.appendChild(b);
+    });
+    return w;
+  }
+  function selectOf(opts, value, first, onPick) {
+    var s = el('select'); s.appendChild(new Option(first, ''));
+    opts.forEach(function (o) { s.appendChild(new Option(o[1], o[0])); });
+    s.value = value || ''; s.onchange = function () { onPick(s.value); }; return s;
+  }
+  function monNow(m) { var f = m && m.ref && window.Monsters && Monsters.find ? Monsters.find(m.ref) : null; return f ? f.data : (m ? m.data : null); }
+  function personAdv(n, onCh) {
+    advDefaults(n);
+    var w = el('div', 'padv'), g = el('div', 'grid');
+    var sp = selectOf(SPECIES.map(function (x) { return [x, x]; }).concat([['custom', 'Custom…']]), n.species, '— species —', function (v) { n.species = v; onCh(true); });
+    g.appendChild(field('Species', sp));
+    if (n.species === 'custom') { var cs = el('input'); cs.placeholder = 'e.g. Kenku'; g.appendChild(field('Custom species', bindText(cs, n, 'speciesCustom', onCh))); }
+    var ro = el('input'); ro.placeholder = 'e.g. Innkeeper'; g.appendChild(field('Role', bindText(ro, n, 'role', onCh)));
+    g.appendChild(field('Attitude', selectOf(ATTITUDES, n.attitude, '—', function (v) { n.attitude = v; onCh(); })));
+    g.appendChild(field('Status', selectOf(STATUSES, n.status, '—', function (v) { n.status = v; onCh(); })));
+    w.appendChild(g);
+    // Stat block: a monster from the Builder (a copy is kept for share links and deleted monsters)
+    var sb = el('div', 'psec pnpcsb'); sb.appendChild(el('div', 'pshead', 'Stat block'));
+    if (n.monster) {
+      var li = el('div', 'pnpcmon'), d = monNow(n.monster) || {};
+      var ob = btn('', 'Show or hide the stat block', function () { var x = li.querySelector('.sb'); if (x) x.remove(); else li.appendChild(card('monster', function () { return monNow(n.monster); })); }, 'open');
+      ob.appendChild(el('b', '', (d.basic && d.basic.name) || n.monster.name || 'Unnamed monster'));
+      ob.appendChild(el('span', '', n.monster.ref && window.Monsters && Monsters.find(n.monster.ref) ? '' : ' · copy'));
+      var top = el('div', 'top'); top.appendChild(ob);
+      top.appendChild(btn('✕', 'Unlink the stat block (the monster stays in your list)', function () { n.monster = null; onCh(true); }, 'ghost rm'));
+      li.appendChild(top); sb.appendChild(li);
+    } else {
+      var key = 'npc:' + n.id, row = el('div', 'paddmon'), wrap = el('div', 'vpick');
+      var s = el('input', 'pnsearch'); s.placeholder = '+ Link a monster from your list…'; s.setAttribute('aria-label', 'Link a stat block'); s.autocomplete = 'off';
+      var pick = el('ul', 'vpicklist'); pick.hidden = true;
+      var drawPick = function () {
+        var f = s.value.trim().toLowerCase(); pick.innerHTML = '';
+        var list = (window.Monsters ? Monsters.list() : []).filter(function (m) { return (!f || (m.name || '').toLowerCase().indexOf(f) > -1) && (srdOn[key] !== false || !m.source); })
+          .sort(function (a, b) { return (a.name || '').localeCompare(b.name || ''); }).slice(0, 60);
+        if (!list.length) { pick.innerHTML = '<li class="empty">' + (f ? 'No match.' : 'No monsters yet – make one in the Builder.') + '</li>'; return; }
+        list.forEach(function (m) {
+          var li2 = el('li'), bb = el('button'); bb.type = 'button';
+          bb.appendChild(el('b', '', m.name || 'Unnamed monster')); bb.appendChild(el('span', '', ' CR ' + (m.cr || '?') + (m.source ? ' · ' + m.source : '')));
+          bb.onmousedown = function (e) { e.preventDefault(); };
+          bb.onclick = function () { n.monster = { ref: m.id, name: m.name, data: JSON.parse(JSON.stringify(m.data)) }; onCh(true); };
+          li2.appendChild(bb); pick.appendChild(li2);
+        });
+      };
+      s.onfocus = function () { drawPick(); pick.hidden = false; };
+      s.oninput = drawPick;
+      s.onblur = function () { setTimeout(function () { pick.hidden = true; }, 150); };
+      s.onkeydown = function (e) { if (e.key === 'Enter') { var f = pick.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape') s.blur(); };
+      wrap.appendChild(s); wrap.appendChild(pick); row.appendChild(wrap);
+      row.appendChild(srdSwitch(key, function () { s.focus(); drawPick(); pick.hidden = false; }));
+      sb.appendChild(row);
+    }
+    w.appendChild(sb);
+    var inv = el('div', 'psec pinv'); inv.appendChild(el('div', 'pshead', 'Inventory'));
+    lootFields(inv, n, 'inv:' + n.id, function () { onCh(); }, function () { onCh(true); });
+    w.appendChild(inv);
+    return w;
+  }
+  // Read mode: the extra lines of an advanced person (side list and popup)
+  function personRead(n) {
+    var h = '', facts = [n.role, labelOf(ATTITUDES, n.attitude), labelOf(STATUSES, n.status)].filter(Boolean);
+    if (facts.length) h += '<p class="rfacts">' + esc(facts.join(' · ')) + '</p>';
+    var inv = [coinStr(n.coins)].concat(lootTexts(n)).concat((n.items || []).map(function (x) { return itemNow(x).name || 'Unnamed item'; })).filter(Boolean);
+    if (inv.length) h += '<p class="rinv"><b class="k">Inventory</b> ' + esc(inv.join(' · ')) + '</p>';
+    if (n.monster) { var d = monNow(n.monster) || {}; h += '<p><button type="button" class="rnpcsb" data-id="' + esc(n.id) + '">Stat block: ' + esc((d.basic && d.basic.name) || n.monster.name || 'Monster') + '</button></p>'; sideMons[n.id] = n.monster; }
+    return h;
+  }
+  var sideMons = {};
+  // Opens / closes the stat block under a "Stat block: …" button in the read view or the popup
+  function toggleNpcSb(b) {
+    var nx = b.parentNode.nextElementSibling;
+    if (nx && nx.classList.contains('sb')) { nx.remove(); return; }
+    var m = sideMons[b.dataset.id]; if (!m) return;
+    b.parentNode.parentNode.insertBefore(card('monster', function () { return monNow(m); }), b.parentNode.nextSibling);
+  }
   // Dropdown of people or locations, with "New …" at the end
   // Moves a person / location of the open session into its campaign (same id: blocks, story parts
   // and @mentions keep working). Same name already in the campaign: use that one, or keep both.
@@ -632,53 +731,51 @@
     return l;
   }
   function itemInfo(d) { var r = d.rarity === 'custom' ? (d.rarityText || '') : d.rarity; return [d.type, r].filter(Boolean).join(', '); }
-  function drawLoot(b) {
-    var sec = el('div', 'psec ploot');
-    sec.appendChild(secHead('Loot', 'the loot (coins, items, magic items)', function () { return hasLoot(b); }, function () {
-      b.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; b.loot = []; b.items = [];
-    }, b.id + ':loot'));
+  // Coins, plain items and magic items of a block's loot or a person's inventory (o: { coins, loot, items })
+  function lootFields(sec, o, key, sch, chg) {
+    sec.dataset.lootkey = key;
     // Coins: type a number or use the field's arrows
     var cr = el('div', 'pcoins');
     COINS.forEach(function (k) {
       var box = el('div', 'pcoin'), lab = el('span', 'pcoinl', k[1]); lab.title = k[2];
-      var inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.value = b.coins[k[0]]; inp.setAttribute('aria-label', k[2] + ' pieces');
-      function set(v) { v = Math.max(0, Math.floor(Number(v) || 0)); b.coins[k[0]] = v; if (String(inp.value) !== String(v)) inp.value = v; schedule(); }
+      var inp = el('input'); inp.type = 'number'; inp.min = '0'; inp.step = '1'; inp.value = o.coins[k[0]]; inp.setAttribute('aria-label', k[2] + ' pieces');
+      function set(v) { v = Math.max(0, Math.floor(Number(v) || 0)); o.coins[k[0]] = v; if (String(inp.value) !== String(v)) inp.value = v; sch(); }
       inp.oninput = function () { if (inp.value !== '') set(inp.value); };
       inp.onchange = function () { set(inp.value); };
       box.appendChild(lab); box.appendChild(inp); cr.appendChild(box);
     });
     sec.appendChild(cr);
     // Plain items: quantity + text
-    b.loot.forEach(function (x, i) {
+    o.loot.forEach(function (x, i) {
       var row = el('div', 'plootrow');
       var q = el('input', 'plootq'); q.type = 'number'; q.min = '1'; q.step = '1'; q.value = x.qty; q.setAttribute('aria-label', 'Quantity');
-      q.oninput = function () { if (q.value !== '') { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); schedule(); } };
-      q.onchange = function () { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); q.value = x.qty; schedule(); };
+      q.oninput = function () { if (q.value !== '') { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); sch(); } };
+      q.onchange = function () { x.qty = Math.max(1, Math.floor(Number(q.value) || 1)); q.value = x.qty; sch(); };
       row.appendChild(q); row.appendChild(el('span', 'x', '×'));
       var t = el('input', 'ploott'); t.placeholder = 'e.g. Shield'; t.setAttribute('aria-label', 'Item'); t.value = x.text;
-      t.oninput = function () { x.text = t.value; schedule(); };
+      t.oninput = function () { x.text = t.value; sch(); };
       t.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); addLoot(); } };
       row.appendChild(t);
-      row.appendChild(btn('▲', 'Move up', function () { move(b.loot, i, -1); }));
-      row.appendChild(btn('▼', 'Move down', function () { move(b.loot, i, 1); }));
-      row.appendChild(removeBtn('item', function () { return !!x.text.trim(); }, function () { b.loot.splice(i, 1); changed(true); }));
+      row.appendChild(btn('▲', 'Move up', function () { move(o.loot, i, -1); }));
+      row.appendChild(btn('▼', 'Move down', function () { move(o.loot, i, 1); }));
+      row.appendChild(removeBtn('item', function () { return !!x.text.trim(); }, function () { o.loot.splice(i, 1); chg(); }));
       sec.appendChild(row);
     });
     function addLoot() {
-      b.loot.push({ text: '', qty: 1 }); changed(true);
-      var r = $('pEditor').querySelectorAll('[data-block="' + b.id + '"] .ploott'); if (r.length) r[r.length - 1].focus();
+      o.loot.push({ text: '', qty: 1 }); chg();
+      var r = $('pEditor').querySelectorAll('[data-lootkey="' + key + '"] .ploott'); if (r.length) r[r.length - 1].focus();
     }
     sec.appendChild(btn('+ Item', 'Add an item (plain text, e.g. Shield)', addLoot, 'ghost addsub'));
     sec.appendChild(el('div', 'pf', 'Magic items'));
-    if (b.items.length) {
+    if (o.items.length) {
       var ul = el('ul', 'pmons');
-      b.items.forEach(function (x, i) {
+      o.items.forEach(function (x, i) {
         var li = el('li'), d = itemNow(x);
         var nb = btn('', 'Show or hide the item', function () { var s = li.querySelector('.sb'); if (s) s.remove(); else li.appendChild(itemCard(x)); }, 'open');
         nb.appendChild(el('b', '', d.name || 'Unnamed item')); nb.appendChild(el('span', '', ' ' + itemInfo(d) + (x.ref ? '' : ' · copy')));
         li.appendChild(nb);
         li.appendChild(btn('Edit', 'Open in Magic Items', function () { if (window.MagicItems) MagicItems.open(x.ref, x.data, 'prep'); }, 'ghost del'));
-        li.appendChild(removeBtn('"' + (d.name || 'Unnamed item') + '" from this block', function () { return true; }, function () { b.items.splice(i, 1); changed(true); }));
+        li.appendChild(removeBtn('"' + (d.name || 'Unnamed item') + '"', function () { return true; }, function () { o.items.splice(i, 1); chg(); }));
         ul.appendChild(li);
       });
       sec.appendChild(ul);
@@ -689,14 +786,14 @@
     function drawPick() {
       var f = s.value.trim().toLowerCase(); pick.innerHTML = '';
       var list = (window.MagicItems ? MagicItems.list() : []).map(function (y) { return y.p; })
-        .filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (srdOn[b.id + ':i'] !== false || !p.source); })
+        .filter(function (p) { return (!f || (p.name || '').toLowerCase().indexOf(f) > -1) && (srdOn[key] !== false || !p.source); })
         .sort(function (a, c) { return (a.name || '').localeCompare(c.name || ''); }).slice(0, 60);
       if (!list.length) { pick.innerHTML = '<li class="empty">' + (f ? 'No match.' : 'No magic items yet – create some in the Magic Items tab.') + '</li>'; return; }
       list.forEach(function (p) {
         var li = el('li'), bb = el('button'); bb.type = 'button';
         bb.appendChild(el('b', '', p.name || 'Unnamed item')); bb.appendChild(el('span', '', ' ' + itemInfo(p) + (p.source ? ' · ' + p.source : '')));
         bb.onmousedown = function (e) { e.preventDefault(); };
-        bb.onclick = function () { b.items.push({ ref: p.id, name: p.name, data: JSON.parse(JSON.stringify(p)) }); s.value = ''; changed(true); };
+        bb.onclick = function () { o.items.push({ ref: p.id, name: p.name, data: JSON.parse(JSON.stringify(p)) }); s.value = ''; chg(); };
         li.appendChild(bb); pick.appendChild(li);
       });
     }
@@ -705,8 +802,15 @@
     s.onblur = function () { setTimeout(function () { pick.hidden = true; }, 150); };
     s.onkeydown = function (e) { if (e.key === 'Enter') { var f = pick.querySelector('button'); if (f) f.click(); } if (e.key === 'Escape') s.blur(); };
     wrap.appendChild(s); wrap.appendChild(pick); addRow.appendChild(wrap);
-    addRow.appendChild(srdSwitch(b.id + ':i', function () { s.focus(); drawPick(); pick.hidden = false; }));
+    addRow.appendChild(srdSwitch(key, function () { s.focus(); drawPick(); pick.hidden = false; }));
     sec.appendChild(addRow);
+  }
+  function drawLoot(b) {
+    var sec = el('div', 'psec ploot');
+    sec.appendChild(secHead('Loot', 'the loot (coins, items, magic items)', function () { return hasLoot(b); }, function () {
+      b.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; b.loot = []; b.items = [];
+    }, b.id + ':loot'));
+    lootFields(sec, b, b.id + ':i', schedule, function () { changed(true); });
     return sec;
   }
   function drawMonsters(b) {
@@ -887,8 +991,13 @@
       h += arr.length ? '<ul>' + arr.map(function (n) {
         return '<li data-k="' + k + '" data-id="' + esc(n.id) + '"><details' + (openE[n.id] ? ' open' : '') + '>'
           + '<summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>'
+          + (k === 'npc' && n.adv && speciesOf(n) ? ' <span class="rspec">· ' + esc(speciesOf(n)) + '</span>' : '')
+          + (k === 'npc' && n.adv && (n.status === 'dead' || n.status === 'missing') ? ' <span class="rspec">(' + esc(labelOf(STATUSES, n.status).toLowerCase()) + ')</span>' : '')
           + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>'
-          + (n.description ? '<div>' + txtL(n.description) + '</div>' : '<div class="rempty">No description.</div>') + '</details></li>';
+          + (function () {
+            var x = (k === 'npc' && n.adv ? personRead(n) : '') + (n.description ? txtL(n.description) : '');
+            return x ? '<div>' + x + '</div>' : '<div class="rempty">No description.</div>';
+          })() + '</details></li>';
       }).join('') + '</ul>'
         : '<p class="rempty">No ' + K.label.toLowerCase() + ' yet.</p>';
       h += '</details>';
@@ -951,6 +1060,7 @@
         if (mon.classList.contains('rit')) { li.appendChild(itemCard(pp.blocks[Number(mon.dataset.b)].items[Number(mon.dataset.i)])); return; }
         li.appendChild(monsterCard(pp.blocks[Number(mon.dataset.b)].monsters[Number(mon.dataset.m)])); return;
       }
+      var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
       // Quicklink in the text -> mark the entry in the side list
       var q = e.target.closest('.ql');
       if (q) {
@@ -1186,6 +1296,7 @@
     ctx = prev; openE = prevE;
     [].forEach.call(wrap.querySelectorAll('img[data-img]'), function (im) { var r = imgs[im.dataset.img]; if (r) im.src = r.d; else im.alt = 'Picture not shared'; });
     wrap.onclick = function (e) {
+      var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
       var q = e.target.closest('.ql');
       if (q) {
         if (qlPopup(wrap, q)) return;
@@ -1221,6 +1332,7 @@
     var f = el('form'); f.method = 'dialog'; f.appendChild(el('button', '', 'Close')); dl.appendChild(f);
     dl.addEventListener('click', function (e) {
       if (e.target === dl) { dl.close(); return; }          // tap outside the box
+      var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
       var n = e.target.closest('.ql'); if (n) { e.preventDefault(); qlPopup(root, n); }   // a name inside the text
     });
     dl.addEventListener('close', function () { dl.remove(); });

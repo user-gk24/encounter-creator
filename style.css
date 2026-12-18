@@ -674,3 +674,17 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .psechead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .psechead .rm{padding:2px 8px}
 .paddsec{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+/* Basic / Advanced people and locations */
+.pmode{display:inline-flex;flex:none}
+.pmode button{border-radius:0;padding:4px 10px}
+.pmode button:first-child{border-radius:6px 0 0 6px}
+.pmode button:last-child{border-radius:0 6px 6px 0;margin-left:-1px}
+.pmode button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.padv{display:grid;gap:8px;margin-top:6px}
+.padv > .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.pnpcmon .top{display:flex;gap:6px;align-items:center}
+.pnpcmon .open{flex:1;text-align:left}
+.rspec{font-weight:400;color:var(--sb-mute,var(--mute))}
+.rfacts{margin:2px 0 4px;font-style:italic}
+.rinv{margin:4px 0}
+.rnpcsb{background:none;border:1px solid currentColor;border-radius:4px;padding:2px 8px;cursor:pointer;font:inherit;color:inherit}
