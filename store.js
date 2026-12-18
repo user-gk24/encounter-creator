@@ -15,11 +15,14 @@
 //   optional: auto() - false = don't save by itself (only persist() saves), setTitle(p, title),
 //             history(p, why, force), legacyDrafts(drafts), beforeCloud(p),
 //             onStatus(stat), onSaved(where), onConflict(fresh, mine), onReplaced(),
-//             onRestored(names), onChange()
+//             onRestored(names), onChange(), onAccount() - the open entry was closed because
+//             another account logged in
+// A cloud entry belongs to the account it was opened with: it is never saved into another one.
 var ECStore = (function () {
   function create(o) {
     var local = [], cloud = [], saveTimer = null, retryT = null;
     var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
+    var owner = null;   // the account (uid) the open cloud entry belongs to
     var T = o.titleKey;
     function auto() { return !o.auto || o.auto(); }
     function setTitle(p, t) { if (o.setTitle) o.setTitle(p, t); else p[T] = t; }
@@ -34,6 +37,8 @@ var ECStore = (function () {
     function cloudOK() {
       return !!(window.ECCloud && window.ECCloud.loggedIn() && window.ECCloud.isFriend && window.ECCloud.isFriend() && api());
     }
+    function uid() { return window.ECCloud && window.ECCloud.uid ? window.ECCloud.uid() : null; }
+    function own() { owner = where() === 'cloud' ? uid() : null; }
     function synced() { return !!(api() && (!api().synced || api().synced())); }
     function all() {
       return cloud.map(function (p) { return { where: 'cloud', p: p }; }).concat(local.map(function (p) { return { where: 'local', p: p }; }));
@@ -50,6 +55,7 @@ var ECStore = (function () {
     function drafts() { try { return JSON.parse(lsGet(o.draftKey)) || {}; } catch (e) { return {}; } }
     function setDraft(p, w, b) {
       var d = drafts(), x = { where: w, base: b }; x[o.field] = p; x.at = Date.now();
+      if (w === 'cloud' && (owner || uid())) x.uid = owner || uid();   // saved later only into this account
       d[p.id] = x; lsSet(o.draftKey, JSON.stringify(d));
     }
     function clearDraft(id, upd) {
@@ -80,6 +86,8 @@ var ECStore = (function () {
         return Promise.resolve();
       }
       if (o.lastKey) lsSet(o.lastKey, 'cloud:' + snap.id);
+      if (!owner && uid()) owner = uid();
+      if (owner && uid() && uid() !== owner) { setStatus('Belongs to another account – log in with that account to save it (kept safe in this browser)', 'warn'); return Promise.resolve(); }
       // Never switch to "this browser" silently: wait for the cloud and try again
       if (!cloudOK() || !synced()) { setStatus('Not in the cloud yet – waiting for login/connection (kept safe in this browser)', 'warn'); return Promise.resolve(); }
       if (saving) { saveTimer = setTimeout(persistNow, 700); return Promise.resolve(); }
@@ -138,6 +146,7 @@ var ECStore = (function () {
         if (c && c.id === id && dirty()) return null;               // being edited right now
         var isCloud = x.where === 'cloud';
         if (isCloud && !(cloudOK() && synced())) return null;      // later, when the cloud is there
+        if (isCloud && x.uid && x.uid !== uid()) return null;      // another account's: when it logs in
         var have = (isCloud ? cloud : local).filter(function (q) { return q.id === id; })[0];
         var hu = have ? (have.updated || 0) : 0, du = p.updated || 0;
         if (have && du <= hu) { hist(p, 'old draft', true); clearDraft(id); return null; }   // already saved
@@ -182,6 +191,17 @@ var ECStore = (function () {
         if (o.onChange) o.onChange();
       });
     }
+    // Another account logged in: close its open cloud entry (unsaved changes stay in this browser
+    // and are saved when that account logs in again). Logging out keeps it open: the next login
+    // with the same account saves it.
+    window.addEventListener('ec-user', function (e) {
+      var u = e.detail, c = cur();
+      if (!u || !c || where() !== 'cloud' || !owner || owner === u) return;
+      clearTimeout(saveTimer); saveTimer = null; clearTimeout(retryT); retryT = null;
+      if (dirty()) { var snap = JSON.parse(JSON.stringify(c)); snap.updated = Math.max(Date.now(), base + 1); setDraft(snap, 'cloud', base); }
+      o.setCur(null); base = 0; seq = savedSeq = 0; owner = null; setStatus('', '');
+      if (o.onAccount) o.onAccount();
+    });
     function start() {
       if (window.ECCloud) hook(); else window.addEventListener('ec-cloud-ready', hook, { once: true });
       restoreDrafts();   // local ones right away, cloud ones when the cloud list is there
@@ -215,7 +235,7 @@ var ECStore = (function () {
       var c = cur(), src = c && c.id === p.id ? c : p;
       return Promise.resolve(o.beforeCloud ? o.beforeCloud(src) : null).then(function () { return api().save(src); }).then(function () {
         removeLocal(p.id);
-        if (c && c.id === p.id) { o.setWhere('cloud'); base = src.updated || 0; savedSeq = seq; setStatus(idle(), 'ok'); }
+        if (c && c.id === p.id) { o.setWhere('cloud'); own(); base = src.updated || 0; savedSeq = seq; setStatus(idle(), 'ok'); }
       });
     }
 
@@ -223,10 +243,10 @@ var ECStore = (function () {
       all: all, local: function () { return local; }, cloudList: function () { return cloud; },
       cloudOK: cloudOK, synced: synced, start: start,
       // the open entry
-      opened: function () { var c = cur(); base = c ? (c.updated || 0) : 0; seq = savedSeq = 0; setStatus(idle(), ''); },
-      startNew: function () { base = 0; seq = 1; savedSeq = 0; return persistNow(); },
+      opened: function () { var c = cur(); base = c ? (c.updated || 0) : 0; seq = savedSeq = 0; own(); setStatus(idle(), ''); },
+      startNew: function () { base = 0; seq = 1; savedSeq = 0; own(); return persistNow(); },
       // a new, still empty entry: saved with the first change (nothing is stored before)
-      startUnsaved: function () { clearTimeout(saveTimer); saveTimer = null; base = 0; seq = savedSeq = 0; setStatus('New – saved as soon as you enter something', ''); },
+      startUnsaved: function () { clearTimeout(saveTimer); saveTimer = null; base = 0; seq = savedSeq = 0; own(); setStatus('New – saved as soon as you enter something', ''); },
       closed: function () { clearTimeout(saveTimer); saveTimer = null; seq = savedSeq = 0; },
       changed: changed, persist: persistNow, pending: pending, dirty: dirty, saving: function () { return saving; },
       status: function () { return stat[0] ? stat : [idle(), '']; }, idle: idle, setStatus: setStatus,

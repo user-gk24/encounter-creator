@@ -35,6 +35,7 @@
       alert('"' + (fresh.name || 'Unnamed monster') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
     },
     onReplaced: function () { toForm(); drawList(); },
+    onAccount: function () { curWhere = null; toForm(); setStatus('New monster – saved as soon as you enter something', ''); drawList(); notify(); },
     onRestored: function (names) { msg('Restored unsaved changes: ' + names.join(', ') + '.'); drawList(); },
     onChange: function () { if (!cur && formEmpty(collectJSON())) restoreLast(); drawList(); notify(); }
   });

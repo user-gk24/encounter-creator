@@ -34,6 +34,7 @@
     },
     onReplaced: function () { window.dispatchEvent(new Event('ec-campaign-replaced')); },
     onRestored: function () { notify(); },
+    onAccount: function () { curWhere = null; notify(); },
     onChange: function () { notify(); }
   });
   function all() { return S.all(); }

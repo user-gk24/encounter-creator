@@ -110,6 +110,7 @@ function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catc
 window.ECCloud = {
   list: () => monsters,
   loggedIn: () => !!user,
+  uid: () => user ? user.uid : null,
   isFriend: () => !!user && friend,
   // Monsters: users/{uid}/monsters/{id} – the list and saving are in monsters.js (store.js)
   monsters: {
@@ -315,6 +316,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 onAuthStateChanged(auth, u => {
   if (u && sessionExpired(u)) { expiredNotice = true; signOut(auth); return; }
   user = u;
+  window.dispatchEvent(new CustomEvent('ec-user', { detail: u ? u.uid : null }));   // store.js closes entries of another account
   box.classList.toggle('in', !!u);
   document.body.classList.toggle('cloud-in', !!u);   // login area in the header (every page)
   if (unsub) { unsub(); unsub = null; }

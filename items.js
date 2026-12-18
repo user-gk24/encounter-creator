@@ -134,6 +134,7 @@
       alert('"' + (fresh.name || 'Unnamed item') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
     },
     onReplaced: function () { draw(); },
+    onAccount: function () { cur = null; curWhere = null; draw(); drawList(); },
     onRestored: function (names) { msg('Restored unsaved changes: ' + names.join(', ') + '.'); drawList(); },
     onChange: function () { if (!cur) restoreLast(); drawList(); notify(); }
   });
