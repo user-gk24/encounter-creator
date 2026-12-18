@@ -70,3 +70,14 @@ function removeBtn(what, hasContent, remove) {
     remove();
   }, 'ghost rm');
 }
+// Runs fn now - or, while a click (mouse / touch) is in progress, right after it. A field that
+// redraws its editor when you leave it would otherwise swallow the click that made you leave it
+// (e.g. "+ Location" or ✕ right after typing a name).
+var afterClick = (function () {
+  var down = false, todo = [];
+  function flush() { down = false; var t = todo; todo = []; if (t.length) setTimeout(function () { t.forEach(function (f) { f(); }); }, 0); }
+  document.addEventListener('pointerdown', function () { down = true; }, true);
+  document.addEventListener('pointerup', flush, true);
+  document.addEventListener('pointercancel', flush, true);
+  return function (fn) { if (down) todo.push(fn); else fn(); };
+})();

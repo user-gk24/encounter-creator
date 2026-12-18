@@ -226,7 +226,7 @@
   function bindText(input, obj, key, structural) {
     input.value = obj[key] == null ? '' : obj[key];
     input.addEventListener('input', function () { obj[key] = input.value; changed(false); });
-    if (structural) input.addEventListener('change', function () { draw(); });
+    if (structural) input.addEventListener('change', function () { var n = drawN; afterClick(function () { if (drawN === n) draw(); }); });
     return input;
   }
   function select(opts, val, fn) { var s = el('select'); opts.forEach(function (o) { s.appendChild(new Option(o[1], o[0])); }); s.value = val; s.onchange = function () { fn(s.value); }; return s; }
@@ -238,7 +238,9 @@
   }
   function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; changed(true); }
 
+  var drawN = 0;   // see afterClick (shared.js)
   function draw() {
+    drawN++;
     var root = $('iEditor'), pane = root.closest('.pane'), sy = pane ? pane.scrollTop : 0;
     root.innerHTML = '';
     if (!cur) { root.appendChild(el('p', 'vempty', 'Open a magic item from the list or create a new one.')); return; }

@@ -311,7 +311,9 @@
   // ---- Editor ----
   var collapsed = {};
   var openB = {}, openE = {};   // read mode: which blocks / side entries are expanded (default: all collapsed)
+  var drawN = 0;   // counts redraws (a redraw after a click is skipped if the click already redrew)
   function draw() {
+    drawN++;
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
     if (campId) return drawCamp(root, sy);
@@ -385,7 +387,7 @@
     arr.forEach(function (n, i) {
       var row = el('div', K.row);
       var nm = el('input'); nm.placeholder = 'Name'; bindText(nm, n, 'name', onCh);
-      nm.addEventListener('change', function () { draw(); });
+      nm.addEventListener('change', function () { var n = drawN; afterClick(function () { if (drawN === n) draw(); }); });
       var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; bindText(ds, n, 'description', onCh);
       var top = el('div', 'top'); top.appendChild(nm);
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
