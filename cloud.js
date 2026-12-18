@@ -121,11 +121,13 @@ function notifyCloud() { cloudListeners.forEach(f => { try { f(monsters); } catc
 // Saving after an edit (store.js passes base = the version that was edited): the cloud is checked
 // right before writing. If it has a newer version (saved on another device in the same moment),
 // nothing is written and the error carries that version (.conflict) - store.js then keeps both.
+// If it was deleted on another device or tab, nothing is written either (.deleted): it doesn't come back.
 function msOf(u) { return typeof u === 'number' ? u : (u && u.toMillis ? u.toMillis() : (u && u.seconds ? u.seconds * 1000 : 0)); }
 async function guardedSet(ref, rec, base, entryOf) {
   if (typeof base !== 'number') return setDoc(ref, rec);
   await runTransaction(db, async t => {
     const s = await t.get(ref);
+    if (!s.exists() && base > 0) { const e = new Error('deleted on another device'); e.deleted = true; throw e; }
     if (s.exists() && msOf(s.data().updated) > base) {
       const e = new Error('changed on another device'); e.conflict = entryOf(s) || {}; throw e;
     }

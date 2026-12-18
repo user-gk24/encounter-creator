@@ -388,10 +388,10 @@ function render(){
   $('pb').value='+'+P.pb;
   if(P.hp.custom){
     $('hpcustom').setAttribute('aria-invalid',P.hp.invalid?'true':'false');
-    $('hp').placeholder=P.hp.value?'':'Enter a number or dice like 2d6+3';
+    $('hp').placeholder=P.hp.value?'':'e.g. 52 or 2d6+3';
   }else{
     $('hpcustom').removeAttribute('aria-invalid');
-    $('hp').placeholder=P.hp.needDice?'enter the number of dice':'from hit dice or custom';
+    $('hp').placeholder=P.hp.needDice?'set number of dice':'from the dice';
   }
   $('hp').value=P.hp.value;
   // automatic values as placeholders; ability scores outside 1–30 are marked (the value is not changed)

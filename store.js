@@ -23,6 +23,7 @@ var ECStore = (function () {
     var local = [], cloud = [], saveTimer = null, retryT = null;
     var base = 0, seq = 0, savedSeq = 0, saving = false, stat = ['', ''];
     var owner = null;   // the account (uid) the open cloud entry belongs to
+    var TAB = newId();  // drafts of this tab; another open tab doesn't restore them while they are fresh
     var T = o.titleKey;
     function auto() { return !o.auto || o.auto(); }
     function setTitle(p, t) { if (o.setTitle) o.setTitle(p, t); else p[T] = t; }
@@ -54,7 +55,7 @@ var ECStore = (function () {
     // ---- Drafts: every unsaved state is kept in this browser until it is safely stored ----
     function drafts() { try { return JSON.parse(lsGet(o.draftKey)) || {}; } catch (e) { return {}; } }
     function setDraft(p, w, b) {
-      var d = drafts(), x = { where: w, base: b }; x[o.field] = p; x.at = Date.now();
+      var d = drafts(), x = { where: w, base: b, tab: TAB }; x[o.field] = p; x.at = Date.now();
       if (w === 'cloud' && (owner || uid())) x.uid = owner || uid();   // saved later only into this account
       d[p.id] = x; lsSet(o.draftKey, JSON.stringify(d));
     }
@@ -103,6 +104,7 @@ var ECStore = (function () {
       }).catch(function (e) {
         saving = false;
         if (e && e.conflict) { base = was; return conflictCopy(o.normalize(e.conflict)); }   // saved elsewhere at the same moment
+        if (e && e.deleted) { base = was; setStatus('Deleted on another device or tab – not saved. Use “Duplicate” or “Export JSON” to keep it.', 'bad'); return; }
         setStatus('Saving failed (' + e.message + ') – trying again …', 'bad');
         retryT = setTimeout(persistNow, 15000);
       });
@@ -130,7 +132,13 @@ var ECStore = (function () {
       });
     }
     function changed() { seq++; clearTimeout(saveTimer); if (auto()) saveTimer = setTimeout(persistNow, 900); }
-    window.addEventListener('pagehide', function () { if (pending() && auto()) persistNow(); });
+    window.addEventListener('pagehide', function () {
+      if (pending() && auto()) persistNow();
+      // this tab is closing: its drafts may be restored by the next tab right away
+      var d = drafts(), any = false;
+      Object.keys(d).forEach(function (id) { if (d[id].tab === TAB) { delete d[id].tab; any = true; } });
+      if (any) lsSet(o.draftKey, JSON.stringify(d));
+    });
     window.addEventListener('beforeunload', function (e) {
       if (!pending()) return;
       persistNow();
@@ -149,8 +157,10 @@ var ECStore = (function () {
         var isCloud = x.where === 'cloud';
         if (isCloud && !(cloudOK() && synced())) return null;      // later, when the cloud is there
         if (isCloud && x.uid && x.uid !== uid()) return null;      // another account's: when it logs in
+        if (x.tab && x.tab !== TAB && Date.now() - (x.at || 0) < 60000) return null;   // another tab is still saving it
         var have = (isCloud ? cloud : local).filter(function (q) { return q.id === id; })[0];
         var hu = have ? (have.updated || 0) : 0, du = p.updated || 0;
+        if (!have && x.base > 0) { hist(p, 'draft of a deleted entry', true); clearDraft(id); return null; }   // deleted elsewhere: don't bring it back
         if (have && du <= hu) { hist(p, 'old draft', true); clearDraft(id); return null; }   // already saved
         var b = x.base == null ? hu : x.base;
         if (have && hu > b) {    // somebody saved in between: keep both
