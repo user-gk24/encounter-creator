@@ -63,12 +63,82 @@ function copyToClipboard(text, b) {
   }
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, fallback); else fallback();
 }
-// One delete rule everywhere: a ✕ button; asks only if the entry has content, empty ones go directly
+// One delete rule everywhere: a ✕ button. It removes at once; remove() returns the undo function, and
+// if the entry had content the Undo bar offers it back (empty entries simply go).
 function removeBtn(what, hasContent, remove) {
   return btn('✕', 'Remove ' + what, function () {
-    if (hasContent() && !confirm('Remove ' + what + '?')) return;
-    remove();
+    var full = hasContent(), u = remove();
+    if (full && typeof u === 'function') ECUndo.offer(what, u);
   }, 'ghost rm');
+}
+
+// ---- Dialogs inside the page (instead of the browser's alert / confirm / prompt) ----
+// ecAlert(text), ecConfirm(text, okLabel, cancelLabel) -> Promise<true|false>,
+// ecPrompt(text, value) -> Promise<text|null>. Esc or the backdrop = cancel.
+var ecDialog = (function () {
+  var queue = Promise.resolve();
+  function open(o) {
+    return new Promise(function (resolve) {
+      var d = el('dialog', 'cdialog ecdlg'); d.setAttribute('aria-label', o.label || 'Message');
+      var t = el('p', 'ecdlgtext', o.text); d.appendChild(t);
+      var inp = null;
+      if (o.input) { inp = el('input'); inp.type = 'text'; inp.value = o.value || ''; d.appendChild(inp); }
+      var row = el('div', 'ecdlgbtns'), done = false;
+      function end(v) { if (done) return; done = true; try { d.close(); } catch (e) {} d.remove(); resolve(v); }
+      if (o.cancel) row.appendChild(btn(o.cancel, '', function () { end(o.input ? null : false); }, 'ghost'));
+      var ok = btn(o.ok || 'OK', '', function () { end(o.input ? inp.value : true); }, '');
+      row.appendChild(ok); d.appendChild(row);
+      d.addEventListener('cancel', function (e) { e.preventDefault(); end(o.input ? null : (o.cancel ? false : true)); });
+      d.addEventListener('click', function (e) { if (e.target === d && o.cancel) end(o.input ? null : false); });
+      if (inp) inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); end(inp.value); } });
+      document.body.appendChild(d);
+      if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+      (inp || ok).focus(); if (inp) inp.select();
+    });
+  }
+  // one dialog at a time: the next one waits until the open one is answered
+  return function (o) { var p = queue.then(function () { return open(o); }); queue = p.catch(function () {}); return p; };
+})();
+function ecAlert(text) { return ecDialog({ text: String(text) }); }
+function ecConfirm(text, ok, cancel) { return ecDialog({ text: String(text), ok: ok || 'OK', cancel: cancel || 'Cancel', label: 'Question' }); }
+function ecPrompt(text, value) { return ecDialog({ text: String(text), input: true, value: value, ok: 'OK', cancel: 'Cancel', label: 'Question' }); }
+
+// ---- Undo bar: "… removed · Undo · OK" ----
+// Stays until Undo or OK is clicked. A new removal makes the previous one final (so does leaving the
+// page or another account logging in). offer(what, undo, final): undo() puts it back - it may return
+// false if that is no longer possible; final() runs when it can no longer be undone (e.g. removes pictures).
+var ECUndo = (function () {
+  var cur = null, bar = null;
+  function hide() { if (bar) bar.hidden = true; }
+  function final() {
+    var c = cur; cur = null; hide();
+    if (c && c.final) try { c.final(); } catch (e) { console.warn('Undo: finishing failed', e); }
+  }
+  function build() {
+    bar = el('div', 'undobar'); bar.setAttribute('role', 'status'); bar.hidden = true;
+    bar.appendChild(el('span', 'undotext'));
+    bar.appendChild(btn('Undo', 'Put it back', function () {
+      var c = cur; cur = null; hide();
+      if (c && c.undo() === false) ecAlert('This can no longer be undone – what it belonged to is not open any more.');
+    }, ''));
+    bar.appendChild(btn('OK', 'Keep it removed', final, 'ghost'));
+    document.body.appendChild(bar);
+  }
+  function offer(what, undo, fin) {
+    final();
+    if (!bar) build();
+    cur = { undo: undo, final: fin };
+    bar.querySelector('.undotext').textContent = 'Removed: ' + what;
+    bar.hidden = false;
+  }
+  window.addEventListener('pagehide', final);
+  window.addEventListener('ec-user', final);
+  return { offer: offer, final: final, open: function () { return !!cur; } };
+})();
+// Takes entry i out of a list and returns the undo function for it (back at the same place)
+function takeOut(arr, i, after, alive) {
+  var x = arr.splice(i, 1)[0]; after();
+  return function () { if (alive && !alive()) return false; arr.splice(Math.min(i, arr.length), 0, x); after(); };
 }
 // Runs fn now - or, while a click (mouse / touch) is in progress, right after it. A field that
 // redraws its editor when you leave it would otherwise swallow the click that made you leave it

@@ -11,7 +11,7 @@
   var warned = false;
   function persist() {
     if (lsSet(KEY, JSON.stringify(items))) { warned = false; return; }
-    if (!warned) alert('The viewer list could not be saved in this browser (storage full or blocked). It stays until you close the page.');
+    if (!warned) ecAlert('The viewer list could not be saved in this browser (storage full or blocked). It stays until you close the page.');
     warned = true;
   }
   function newKey() { return Math.random().toString(36).slice(2, 10); }
@@ -38,7 +38,7 @@
       if (r === null || r === undefined) return importJSONData(it.data);   // not in the list (any more)
       return r;
     }).then(function (ok) { if (ok !== false && window.UI) window.UI.show('builder', 'viewer'); })
-      .catch(function (e) { alert('Could not open: ' + e.message); });
+      .catch(function (e) { ecAlert('Could not open: ' + e.message); });
   }
 
   function btn(label, title, fn, cls) {
@@ -191,10 +191,14 @@
   $('vAddFiles').onclick = function () { $('vFiles').click(); };
   $('vFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
-    if (fs.length) ECImport.handleFiles(fs, 'viewer').catch(function (err) { alert('Import failed: ' + err.message); });
+    if (fs.length) ECImport.handleFiles(fs, 'viewer').catch(function (err) { ecAlert('Import failed: ' + err.message); });
   };
   window.addEventListener('ec-srd-filter', function () { drawList(); });
-  $('vClear').onclick = function () { if (items.length && confirm('Remove all stat blocks from the viewer? (Your saved monsters and files are not deleted.)')) { items = []; persist(); draw(); } };
+  $('vClear').onclick = function () {   // Undo puts them back (saved monsters and files are never deleted here)
+    if (!items.length) return;
+    var old = items; items = []; persist(); draw();
+    ECUndo.offer('all ' + old.length + ' from the viewer', function () { items = old.concat(items); persist(); draw(); });
+  };
   $('vPrint').onclick = function () { UI.print('viewer'); };
   var cols = $('vCols');
   cols.value = lsGet(CKEY) || 'auto';

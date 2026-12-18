@@ -31,7 +31,7 @@
     onSaved: function () { drawList(); notify(); },
     onConflict: function (fresh, mine) {
       toForm(); drawList();
-      alert('"' + (fresh.name || 'Unnamed monster') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
+      ecAlert('"' + (fresh.name || 'Unnamed monster') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
     },
     onReplaced: function () { toForm(); drawList(); },
     onAccount: function () { curWhere = null; toForm(); setStatus('New monster – saved as soon as you enter something', ''); drawList(); notify(); },
@@ -80,9 +80,9 @@
   }
   function deleteEntry(x) {
     var m = x.p;
-    if (!confirm('Delete "' + (m.name || 'Unnamed monster') + '"? This cannot be undone.')) return;
-    if (x.where === 'cloud') window.ECCloud.monsters.remove(m.id).catch(function (e) { alert(e.message); });
-    else if (!S.removeLocal(m.id)) alert('Could not save in this browser: its storage is full or blocked.');
+    var keep = JSON.parse(JSON.stringify(m)), uidAt = window.ECCloud && window.ECCloud.uid ? window.ECCloud.uid() : null;
+    if (x.where === 'cloud') window.ECCloud.monsters.remove(m.id, true).catch(function (e) { ecAlert(e.message); });
+    else if (!S.removeLocal(m.id)) ecAlert('Could not save in this browser: its storage is full or blocked.');
     S.clearDraft(m.id);
     if (cur && cur.id === m.id) {   // the open monster: nothing may save it again
       S.closed(); cur = null;
@@ -90,9 +90,13 @@
       setStatus('Deleted', '');
     }
     msg('Deleted.'); drawList(); notify();
+    ECUndo.offer('"' + (m.name || 'Unnamed monster') + '"', function () {
+      S.restore(keep, x.where, uidAt).then(function () { msg('"' + (keep.name || 'Unnamed monster') + '" is back.'); drawList(); notify(); },
+        function (e) { ecAlert('Could not undo: ' + e.message); });
+    }, function () { if (keep.shareId && window.ECCloud) window.ECCloud.unshare(keep.shareId).catch(function () {}); });   // now the share link stops working
   }
   function moveToCloud(x) {
-    S.moveToCloud(x.p).then(function () { msg('Moved to the cloud.'); drawList(); notify(); }, function (e) { alert('Could not move: ' + e.message); });
+    S.moveToCloud(x.p).then(function () { msg('Moved to the cloud.'); drawList(); notify(); }, function (e) { ecAlert('Could not move: ' + e.message); });
   }
   // Saves the monster in the form as a new entry now (import, Duplicate)
   function saveAsNew(data) {
@@ -155,7 +159,7 @@
       if (x.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) open.appendChild(el('i', 'srdb', 'this browser'));
       li.appendChild(open);
       if (x.where === 'local' && S.cloudOK()) li.appendChild(btn('To cloud', 'Move this monster to the cloud', function () { moveToCloud(x); }, 'ghost del'));
-      if (x.where === 'cloud') li.appendChild(btn('Share', 'Copy a link anyone can open', function () { window.ECCloud.share(x.p).catch(function (e) { alert('Sharing failed: ' + e.message); }); }, 'ghost del'));
+      if (x.where === 'cloud') li.appendChild(btn('Share', 'Copy a link anyone can open', function () { window.ECCloud.share(x.p).catch(function (e) { ecAlert('Sharing failed: ' + e.message); }); }, 'ghost del'));
       li.appendChild(btn('Delete', 'Delete this monster', function () { deleteEntry(x); }, 'ghost del'));
       ul.appendChild(li);
     });
@@ -196,7 +200,7 @@
   $('mImport').onclick = function () { $('mFiles').click(); };
   $('mFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
-    if (fs.length) ECImport.handleFiles(fs, 'builder').catch(function (err) { alert('Import failed: ' + err.message); });
+    if (fs.length) ECImport.handleFiles(fs, 'builder').catch(function (err) { ecAlert('Import failed: ' + err.message); });
   };
   // Stop the list controls from counting as changes of the form
   $('cloud').addEventListener('input', function (e) { e.stopPropagation(); });

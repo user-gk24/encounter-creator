@@ -247,19 +247,21 @@
     drawRows();
   };
   q('.iclose').onclick = function () { dlg.close(); };
-  q('[data-a=builder]').onclick = function () { var m = chosen()[0]; dlg.close(); openInBuilder(m).catch(function (e) { alert('Import failed: ' + e.message); }); };
+  q('[data-a=builder]').onclick = function () { var m = chosen()[0]; dlg.close(); openInBuilder(m).catch(function (e) { ecAlert('Import failed: ' + e.message); }); };
   q('[data-a=viewer]').onclick = function () {
     var l = chosen();
-    if (l.length > 40 && !confirm('Add ' + l.length + ' stat blocks to the viewer? That is a lot – you can remove them again with "Clear all".')) return;
-    dlg.close(); addToViewer(l);
+    (l.length > 40 ? ecConfirm('Add ' + l.length + ' stat blocks to the viewer? That is a lot – you can remove them again with "Clear all".', 'Add') : Promise.resolve(true))
+      .then(function (ok) { if (ok) { dlg.close(); addToViewer(l); } });
   };
   q('[data-a=cloud]').onclick = function () {
     var l = chosen(), b = this; b.disabled = true; prog('Saving…');
     var mode = q('.iskip select').value;
-    if (mode === 'replace' && !confirm('Monsters with the same name in your list will be overwritten (your own changes to them are lost). Continue?')) { b.disabled = false; prog(''); return; }
-    window.Monsters.saveMany(l, mode, function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); })
-      .then(function (r) { prog('Saved ' + r.saved + ' new' + (r.replaced ? ', replaced ' + r.replaced : '') + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + (r.where === 'cloud' ? ' (cloud).' : ' (this browser).')); })
-      .catch(function (e) { prog('Saving failed: ' + e.message); }).then(function () { b.disabled = false; });
+    (mode === 'replace' ? ecConfirm('Monsters with the same name in your list will be overwritten (your own changes to them are lost). Continue?', 'Overwrite') : Promise.resolve(true)).then(function (ok) {
+      if (!ok) { b.disabled = false; prog(''); return; }
+      window.Monsters.saveMany(l, mode, function (d, t) { prog('Saving ' + d + ' / ' + t + '…'); })
+        .then(function (r) { prog('Saved ' + r.saved + ' new' + (r.replaced ? ', replaced ' + r.replaced : '') + (r.skipped ? ', skipped ' + r.skipped + ' that already existed' : '') + (r.where === 'cloud' ? ' (cloud).' : ' (this browser).')); })
+        .catch(function (e) { prog('Saving failed: ' + e.message); }).then(function () { b.disabled = false; });
+    });
   };
   q('[data-a=files]').onclick = function () {
     var l = chosen(), b = this; b.disabled = true;
@@ -297,7 +299,7 @@
     if (ctx === 'prep' || ctx === 'items') ctx = 'viewer';
     var single = res.monsters.length === 1 && !res.notes.some(function (n) { return !n.name; });
     if (single && ctx === 'builder') return openInBuilder(res.monsters[0]).then(function () {
-      if (res.notes.length) alert('Imported with notes:\n• ' + res.notes.map(function (n) { return n.msg; }).join('\n• '));
+      if (res.notes.length) ecAlert('Imported with notes:\n• ' + res.notes.map(function (n) { return n.msg; }).join('\n• '));
     });
     if (single && ctx === 'viewer') { addToViewer(res.monsters); return Promise.resolve(); }
     openDialog(res, ctx);

@@ -230,6 +230,11 @@ var ECStore = (function () {
       if (w === 'cloud') return api().save(p);
       return putLocal(p) ? Promise.resolve() : Promise.reject(new Error(FAIL));
     }
+    // Undo of a deletion: the entry goes back where it was - into the cloud only of the same account
+    function restore(p, w, uidAt) {
+      if (w === 'cloud' && (!cloudOK() || uid() !== uidAt)) return Promise.reject(new Error('it was in the cloud of the account that was logged in then – log in with it again.'));
+      return put(p, w);
+    }
     function removeLocal(id) { return writeLocal(function (list) { for (var i = list.length - 1; i >= 0; i--) if (list[i].id === id) list.splice(i, 1); }); }
     function addLocal(ps) { return writeLocal(function (list) { ps.forEach(function (p) { list.unshift(p); }); }); }
     // Another tab changed the list: show it, and show a newer version of the open entry if nothing is pending here
@@ -263,7 +268,7 @@ var ECStore = (function () {
       changed: changed, persist: persistNow, pending: pending, dirty: dirty, saving: function () { return saving; },
       status: function () { return stat[0] ? stat : [idle(), '']; }, idle: idle, setStatus: setStatus,
       // other entries
-      put: put, addLocal: addLocal,
+      put: put, addLocal: addLocal, restore: restore,
       removeLocal: removeLocal, moveToCloud: moveToCloud, clearDraft: clearDraft
     };
   }

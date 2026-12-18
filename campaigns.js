@@ -30,7 +30,7 @@
     onSaved: function () { notify(); },
     onConflict: function (fresh, mine) {
       notify();
-      alert('"' + (fresh.name || 'Untitled campaign') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes were saved as a separate campaign "' + mine.name + '". (Its sessions stay in the original campaign.)');
+      ecAlert('"' + (fresh.name || 'Untitled campaign') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes were saved as a separate campaign "' + mine.name + '". (Its sessions stay in the original campaign.)');
     },
     onReplaced: function () { window.dispatchEvent(new Event('ec-campaign-replaced')); },
     onRestored: function () { notify(); },
@@ -62,6 +62,12 @@
     if (!ok) return Promise.reject(new Error('Could not save in this browser: its storage is full or blocked.'));
     return Promise.resolve();
   }
+  // Undo of a deletion: the campaign comes back where it was (see store.js restore)
+  function restore(x) { return S.restore(x.p, x.where, x.uid).then(function () { notify(); }); }
+  function entry(id) {   // a copy of a saved campaign with where it is stored (for the undo)
+    var x = all().filter(function (y) { return y.p.id === id; })[0];
+    return x ? { p: JSON.parse(JSON.stringify(x.p)), where: x.where, uid: window.ECCloud && window.ECCloud.uid ? window.ECCloud.uid() : null } : null;
+  }
   function moveToCloud(id) {
     var x = S.local().filter(function (p) { return p.id === id; })[0]; if (!x) return Promise.resolve();
     return S.moveToCloud(x).then(function () { notify(); });
@@ -84,7 +90,7 @@
     onChange: function (fn) { listeners.push(fn); },
     onStatus: function (fn) { statFns.push(fn); },
     status: S.status,
-    edit: edit, create: create, remove: remove, moveToCloud: moveToCloud, importOne: importOne, normalize: normalize,
+    edit: edit, create: create, remove: remove, restore: restore, entry: entry, moveToCloud: moveToCloud, importOne: importOne, normalize: normalize,
     current: function () { return cur; }, where: function () { return curWhere; },
     changed: S.changed, persist: S.persist, pending: S.pending, cloudOK: S.cloudOK
   };

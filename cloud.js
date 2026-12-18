@@ -31,7 +31,7 @@ const isAdmin = () => !!user && user.uid === adminUid;
 function popup(text) {
   const d = $('cloudDialog');
   $('cloudDialogText').textContent = text;
-  if (d.showModal) d.showModal(); else alert(text);
+  if (d.showModal) d.showModal(); else ecAlert(text);
 }
 function setFriend(v) {
   friend = v;
@@ -58,7 +58,7 @@ function li(text, buttons) {
   const span = document.createElement('span'); span.className = 'who'; span.textContent = text; el.appendChild(span);
   for (const [label, fn, cls] of buttons) {
     const b = document.createElement('button'); b.type = 'button'; b.className = cls || 'ghost del'; b.textContent = label;
-    b.onclick = () => fn().catch(e => alert(e.message)); el.appendChild(b);
+    b.onclick = () => fn().catch(e => ecAlert(e.message)); el.appendChild(b);
   }
   return el;
 }
@@ -98,7 +98,7 @@ function startAdmin() {
       const f = d.data();
       ul.appendChild(li((f.name || 'Unknown') + ' – ' + (f.email || ''), [
         ['Remove', async () => {
-          if (!confirm('Remove ' + (f.name || f.email) + '? They can no longer save (what they saved stays readable for them) and can\'t ask again until you unblock them under “Blocked”.')) return;
+          if (!await ecConfirm('Remove ' + (f.name || f.email) + '? They can no longer save (what they saved stays readable for them) and can\'t ask again until you unblock them under “Blocked”.', 'Remove')) return;
           await deleteDoc(d.ref); await setDoc(doc(db, 'requests', d.id), { name: f.name || '', email: f.email || '', status: 'rejected', created: serverTimestamp() });
         }]
       ]));
@@ -147,13 +147,14 @@ window.ECCloud = {
     synced: () => monSynced,
     save: async (e, base) => {
       if (!user || !friend) throw new Error('Only friends can store monsters in the cloud.');
-      await writeMonster(e.data, e.id, e.updated, base);
+      await writeMonster(e.data, e.id, e.updated, base, e.shareId);
     },
-    remove: async id => {
+    // keepShare: the share link is removed later (Undo bar: when the deletion becomes final)
+    remove: async (id, keepShare) => {
       if (!user) return;
       const m = monsters.find(x => x.id === id);
       await deleteDoc(doc(db, 'users', user.uid, 'monsters', id));
-      if (m?.shareId) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
+      if (m?.shareId && !keepShare) await deleteDoc(doc(db, 'shared', m.shareId)).catch(() => {});
     }
   },
   share: m => share(m),
@@ -231,12 +232,12 @@ window.dispatchEvent(new Event('ec-cloud-ready'));
 function crLabel(data) { const i = Number(data?.details?.cr); return (window.CR && CR[i]) ? CR[i][0] : '?'; }
 
 // Writes a monster to the cloud (a new id if id is empty) and returns its id
-async function writeMonster(data, id, updated, base) {
+async function writeMonster(data, id, updated, base, shareId) {
   const rec = { name: data.basic.name || 'Unnamed', cr: crLabel(data), source: data.source || '', data, updated: updated || Date.now() };
   const col = collection(db, 'users', user.uid, 'monsters');
   id = id || doc(col).id;
   const existing = monsters.find(m => m.id === id);
-  if (existing?.shareId) rec.shareId = existing.shareId;
+  if (existing?.shareId || shareId) rec.shareId = existing?.shareId || shareId;   // (shareId: a deleted monster put back)
   await guardedSet(doc(col, id), rec, base, s => ({ id: s.id, ...s.data() }));
   if (rec.shareId) {   // the share link always shows the latest version
     await setDoc(doc(db, 'shared', rec.shareId), { owner: user.uid, name: rec.name, cr: rec.cr, data, updated: serverTimestamp() });
@@ -259,7 +260,7 @@ async function share(m) {
     catch (e) { if (e.name === 'AbortError') return; }
   }
   try { await navigator.clipboard.writeText(url); msg('Link copied: ' + url); }
-  catch (e) { prompt('Copy this link:', url); }
+  catch (e) { ecPrompt('Copy this link:', url); }
 }
 // A magic item or session prep: one doc with the entry as JSON text (Firestore can't store lists in lists),
 // pictures in pieces next to it: shared/{shareId}~{imageId}~0, ~1 … (each doc max 1 MB)
@@ -301,7 +302,7 @@ async function sharedImages(shareId, imgs) {
 async function openShared(id) {
   try {
     const snap = await getDoc(doc(db, 'shared', id));
-    if (!snap.exists()) { msg('This shared link no longer exists.'); alert('This shared link no longer exists.'); history.replaceState(null, '', location.pathname); return; }
+    if (!snap.exists()) { msg('This shared link no longer exists.'); ecAlert('This shared link no longer exists.'); history.replaceState(null, '', location.pathname); return; }
     const m = snap.data();
     if (m.kind === 'item' || m.kind === 'prep') {   // read-only view
       const entry = JSON.parse(m.json || '{}');
@@ -325,7 +326,7 @@ $('cloudLogin').onclick = async () => {
   try { await signInWithPopup(auth, p); }
   catch (e) {
     if (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment') await signInWithRedirect(auth, p);
-    else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') alert('Login failed: ' + e.message);
+    else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') ecAlert('Login failed: ' + e.message);
   }
 };
 $('cloudLogout').onclick = () => signOut(auth);

@@ -18,6 +18,8 @@
   // Whose people/locations are used: a session (own + its campaign's) or a campaign
   var ctx = null, campId = null;
   function campOfPrep(p) { if (!p || !p.campaignId || !window.ECCampaigns) return null; var x = ECCampaigns.find(p.campaignId); return x ? x.p : null; }
+  // for Undo: is this session / campaign still the open one?
+  function isOpen(o) { return function () { return !!o && (o === cur || o === curCamp()); }; }
   function curCamp() { var c = window.ECCampaigns ? ECCampaigns.current() : null; return c && c.id === campId ? c : null; }
   function owner() { return ctx || (campId ? curCamp() : cur); }
   function campEntries(kind, o) { o = o || owner(); var c = o && o.format !== 'EncounterCreatorCampaign' ? campOfPrep(o) : null; return c ? c[KINDS[kind].list] : []; }
@@ -98,7 +100,7 @@
     onStatus: function (stat) { var e = $('pWhere'); if (e) { e.textContent = stat[0]; e.className = 'pwhere ' + (stat[1] || ''); } },
     onConflict: function (fresh, mine) {
       draw(); drawList();
-      alert('"' + (fresh.title || 'Untitled session') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.title + '".');
+      ecAlert('"' + (fresh.title || 'Untitled session') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.title + '".');
     },
     onReplaced: function () { if (mode === 'read') drawRead(); else draw(); },
     onAccount: function () { cur = null; curWhere = null; draw(); drawList(); },
@@ -195,7 +197,7 @@
       if (cx.where === 'local' && window.ECCloud && window.ECCloud.loggedIn()) ob.appendChild(el('i', 'srdb', 'this browser'));
       gh.appendChild(ob);
       gh.appendChild(btn('+ Session', 'New session in this campaign', function () { newSession(c.id); }, 'ghost del'));
-      if (cx.where === 'local' && cloudOK()) gh.appendChild(btn('To cloud', 'Move this campaign to the cloud', function () { ECCampaigns.moveToCloud(c.id).then(function () { msg('Campaign moved to the cloud.'); }, function (e) { alert('Could not move: ' + e.message); }); }, 'ghost del'));
+      if (cx.where === 'local' && cloudOK()) gh.appendChild(btn('To cloud', 'Move this campaign to the cloud', function () { ECCampaigns.moveToCloud(c.id).then(function () { msg('Campaign moved to the cloud.'); }, function (e) { ecAlert('Could not move: ' + e.message); }); }, 'ghost del'));
       gh.appendChild(btn('Delete', 'Delete this campaign and its sessions', function () { deleteCamp(c, sessionsOf(c.id)); }, 'ghost del'));
       ul.appendChild(gh);
       if (closed) return;
@@ -225,28 +227,43 @@
     draw(); drawList(); msg('');
   }
   function deletePrep(p, where) {
-    if (!confirm('Delete the session prep "' + (p.title || 'Untitled session') + '"? This cannot be undone.')) return;
-    dropPreps([{ p: p, where: where }]);
+    var r = dropPreps([{ p: p, where: where }]);
+    ECUndo.offer('the session "' + (p.title || 'Untitled session') + '"', function () {
+      r.undo().then(function () { msg('"' + (p.title || 'Untitled session') + '" is back.'); }, function (e) { ecAlert('Could not undo: ' + e.message); });
+    }, r.final);
   }
-  // Deletes session preps with their share links and the pictures no other session uses
+  // Deletes session preps. Returns { undo, final }: undo() puts them back, final() then removes their
+  // share links and the pictures no other session uses (until then both stay, for the undo).
   function dropPreps(list) {
-    var ids = list.map(function (x) { return x.p.id; }), pics = [];
-    list.forEach(function (x) { allImageIds(x.p).forEach(function (id) { if (pics.indexOf(id) < 0) pics.push(id); }); });
-    setTimeout(function () { pics.forEach(function (id) { if (!usedElsewhere(id, ids)) ECImages.remove(id); }); }, 0);
+    var uidAt = window.ECCloud && window.ECCloud.uid ? window.ECCloud.uid() : null;
+    var keep = list.map(function (x) { return { p: JSON.parse(JSON.stringify(x.p)), where: x.where }; });
     list.forEach(function (x) {
       var p = x.p;
-      if (x.where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { alert(e.message); });
-      else if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.');
-      if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
+      if (x.where === 'cloud') window.ECCloud.preps.remove(p.id).catch(function (e) { ecAlert(e.message); });
+      else if (!S.removeLocal(p.id)) ecAlert('Could not save in this browser: its storage is full or blocked.');
       if (p.id) S.clearDraft(p.id);
       if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     });
     drawList();
+    return {
+      undo: function () {
+        return keep.reduce(function (pr, x) { return pr.then(function () { return S.restore(x.p, x.where, uidAt); }); }, Promise.resolve())
+          .then(function () { drawList(); draw(); });
+      },
+      final: function () {
+        var ids = keep.map(function (x) { return x.p.id; }), pics = [];
+        keep.forEach(function (x) {
+          allImageIds(x.p).forEach(function (id) { if (pics.indexOf(id) < 0) pics.push(id); });
+          if (x.p.shareId && window.ECCloud) window.ECCloud.unshare(x.p.shareId).catch(function () {});   // now the share link stops working
+        });
+        pics.forEach(function (id) { if (!usedElsewhere(id, ids)) ECImages.remove(id); });
+      }
+    };
   }
   function moveToCloud(p) {
     S.moveToCloud(p).then(function () {
       msg('Moved to the cloud.'); drawList(); draw();
-    }).catch(function (e) { alert('Could not move: ' + e.message); });
+    }).catch(function (e) { ecAlert('Could not move: ' + e.message); });
   }
   function newSession(cid) {
     if (pending()) persistNow();
@@ -270,7 +287,7 @@
   $('pImport').onclick = function () { $('pFiles').click(); };
   $('pFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
-    if (fs.length) ECImport.handleFiles(fs, 'prep').catch(function (err) { alert('Import failed: ' + err.message); });
+    if (fs.length) ECImport.handleFiles(fs, 'prep').catch(function (err) { ecAlert('Import failed: ' + err.message); });
   };
 
   // ---- Monster helpers ----
@@ -297,7 +314,7 @@
     var p = m.ref && window.Monsters ? window.Monsters.open(m.ref) : null;
     Promise.resolve(p).then(function (r) { return r == null ? importJSONData(m.data) : r; })
       .then(function (ok) { if (ok !== false && window.UI) UI.show('builder', 'prep'); })
-      .catch(function (e) { alert('Could not open: ' + e.message); });
+      .catch(function (e) { ecAlert('Could not open: ' + e.message); });
   }
   function toViewer(b) {
     if (!window.Viewer) return;
@@ -414,15 +431,13 @@
       if (cmpT) top.appendChild(btn('To campaign', 'Move this ' + K.one + ' to the campaign "' + (cmpT.name || 'Untitled campaign') + '" – then every session of it can use it', function () { toCampaign(kind, n); }, 'ghost pcampbtn'));
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
         var used = blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
-        var filled = n.name.trim() || n.description.trim();   // empty entries go without asking
-        if (used && !confirm((n.name || 'This ' + K.one) + ' is used in blocks. Remove anyway? (The name stays where it is used.)')) return;
-        if (!used && filled && own.format === 'EncounterCreatorCampaign' && !confirm('Remove ' + (n.name || 'this ' + K.one) + ' from the campaign? Sessions keep showing the name, but no longer the details.')) return;
-        if (!used && filled && own.format !== 'EncounterCreatorCampaign' && !confirm('Remove ' + (n.name || 'this ' + K.one) + '?')) return;
-        blocks.forEach(function (b) {
+        var filled = n.name.trim() || n.description.trim();   // empty entries simply go, others can be undone
+        blocks.forEach(function (b) {   // where it is used, the name stays
           if (kind === 'loc' && b.locationId === n.id) b.locationName = n.name;
           b.story.forEach(function (s) { if (s.npcId === n.id) s.npcName = n.name; if (s.locId === n.id) s.locName = n.name; });
         });
-        arr.splice(i, 1); onCh(true);
+        var u = takeOut(arr, i, function () { onCh(true); }, isOpen(own));
+        if (filled || used) ECUndo.offer((n.name.trim() ? '"' + n.name.trim() + '"' : 'the ' + K.one) + (own.format === 'EncounterCreatorCampaign' ? ' from the campaign' : ''), u);
       }, 'ghost rm'));
       row.appendChild(top);
       row.appendChild(modeSwitch(n, onCh, kind));
@@ -484,7 +499,7 @@
     var showSb = !!n.monster || openSec[kSb], showInv = hasLoot(n) || openSec[kInv];
     // Stat block: a monster from the Builder (a copy is kept for share links and deleted monsters)
     var sb = el('div', 'psec pnpcsb');
-    sb.appendChild(secHead('Stat block', 'the stat block', function () { return !!n.monster; }, function () { n.monster = null; }, kSb, function () { onCh(true); }, who));
+    sb.appendChild(secHead('Stat block', 'the stat block', function () { return !!n.monster; }, function () { var m = n.monster; n.monster = null; return function () { n.monster = m; }; }, kSb, function () { onCh(true); }, who));
     if (n.monster) {
       var li = el('div', 'pnpcmon'), d = monNow(n.monster) || {};
       var ob = btn('', 'Show or hide the stat block', function () { var x = li.querySelector('.sb'); if (x) x.remove(); else li.appendChild(card('monster', function () { return monNow(n.monster); })); }, 'open');
@@ -519,7 +534,7 @@
     }
     if (showSb) w.appendChild(sb);
     var inv = el('div', 'psec pinv');
-    inv.appendChild(secHead('Inventory', 'the inventory', function () { return hasLoot(n); }, function () { n.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = []; n.items = []; }, kInv, function () { onCh(true); }, who));
+    inv.appendChild(secHead('Inventory', 'the inventory', function () { return hasLoot(n); }, function () { return takeLoot(n); }, kInv, function () { onCh(true); }, who));
     lootFields(inv, n, 'inv:' + n.id, function () { onCh(); }, function () { onCh(true); });
     if (showInv) w.appendChild(inv);
     if (!showSb || !showInv) {
@@ -565,7 +580,7 @@
     // Treasure: coins, items and magic items kept at this place (added with a button)
     var kT = n.id + ':tre', showT = hasLoot(n) || openSec[kT];
     var tr = el('div', 'psec pinv ptreas');
-    tr.appendChild(secHead('Treasure', 'the treasure', function () { return hasLoot(n); }, function () { n.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = []; n.items = []; }, kT, function () { onCh(true); }, (n.name || 'this location').trim() || 'this location'));
+    tr.appendChild(secHead('Treasure', 'the treasure', function () { return hasLoot(n); }, function () { return takeLoot(n); }, kT, function () { onCh(true); }, (n.name || 'this location').trim() || 'this location'));
     lootFields(tr, n, 'tre:' + n.id, function () { onCh(); }, function () { onCh(true); });
     if (showT) w.appendChild(tr);
     else { var ab = el('div', 'paddsec'); ab.appendChild(btn('+ Treasure', 'Coins, items and magic items kept at this place', function () { openSec[kT] = true; onCh(true); }, 'ghost')); w.appendChild(ab); }
@@ -615,15 +630,17 @@
   function toCampaign(kind, n) {
     var K = KINDS[kind], p = cur;
     if (!p || !p.campaignId) return;
-    if (!n.name.trim()) { alert('Give the ' + K.one + ' a name first.'); return; }
-    var c = window.ECCampaigns && ECCampaigns.edit(p.campaignId); if (!c) { alert('The campaign was not found.'); return; }
+    if (!n.name.trim()) { ecAlert('Give the ' + K.one + ' a name first.'); return; }
+    var c = window.ECCampaigns && ECCampaigns.edit(p.campaignId); if (!c) { ecAlert('The campaign was not found.'); return; }
     var same = c[K.list].filter(function (x) { return x.name.trim().toLowerCase() === n.name.trim().toLowerCase(); })[0];
     // a location inside places that exist only in this session: they can come along
     var extra = [];
     if (kind === 'loc') {
       var up = ancestors(n, pool('loc', p)).filter(function (a) { return p.locations.indexOf(a) > -1; });
-      if (up.length && confirm('"' + n.name + '" lies inside ' + up.map(function (a) { return '"' + (a.name || 'Unnamed location') + '"'; }).join(' → ') + ', which ' + (up.length === 1 ? 'is' : 'are') + ' only in this session.\n\nOK = move ' + (up.length === 1 ? 'it' : 'them') + ' to the campaign too\nCancel = move only "' + n.name + '"')) extra = up;
+      if (up.length) return ecConfirm('"' + n.name + '" lies inside ' + up.map(function (a) { return '"' + (a.name || 'Unnamed location') + '"'; }).join(' → ') + ', which ' + (up.length === 1 ? 'is' : 'are') + ' only in this session. Move ' + (up.length === 1 ? 'it' : 'them') + ' to the campaign too?',
+        up.length === 1 ? 'Yes, move it too' : 'Yes, move them too', 'No, only "' + n.name + '"').then(function (yes) { if (yes) extra = up; go(); });
     }
+    return go();
     function finish(target) {
       if (target) {   // use the campaign's entry: add the text, point everything here to it
         var d = n.description.trim();
@@ -643,6 +660,7 @@
         else { S.changed(); S.persist(); }
       });
     }
+    function go() {
     if (!same) return finish(null);
     var dl = el('dialog', 'cdialog');
     dl.appendChild(el('h3', '', '"' + same.name + '" is already in the campaign'));
@@ -652,6 +670,7 @@
     dl.appendChild(f);
     dl.addEventListener('close', function () { var v = dl.returnValue; dl.remove(); if (v === 'use') finish(same); else if (v === 'both') finish(null); });
     document.body.appendChild(dl); dl.showModal();
+    }
   }
   function pickSelect(kind, value, fallbackName, onPick, firstLabel) {
     var K = KINDS[kind], sel = el('select');
@@ -665,10 +684,13 @@
     sel.onchange = function () {
       var v = sel.value;
       if (v === '__new') {
-        var name = prompt('Name of the new ' + K.one + ':');
-        if (!name || !name.trim()) { sel.value = value || ''; return; }
-        var n = { id: newId(), name: name.trim(), description: '' }; cur[K.list].push(n); v = n.id;
-        onPick(v); changed(true); return;
+        var own = cur;
+        ecPrompt('Name of the new ' + K.one + ':').then(function (name) {
+          if (!name || !name.trim() || cur !== own) { sel.value = value || ''; return; }
+          var n = { id: newId(), name: name.trim(), description: '' }; cur[K.list].push(n);
+          onPick(n.id); changed(true);
+        });
+        return;
       }
       onPick(v);
     };
@@ -691,7 +713,7 @@
     top.appendChild(removeBtn('block', function () {
       return !!(b.title.trim() || b.description.trim() || b.locationId || b.locationNote.trim() || b.images.length || b.monsters.length || b.items.length || lootTexts(b).length || !!coinStr(b.coins)
         || b.story.length || b.riddle.solution.trim() || b.riddle.hints.some(function (x) { return String(x).trim(); }));
-    }, function () { cur.blocks.splice(i, 1); changed(true); }));
+    }, function () { return takeOut(cur.blocks, i, function () { changed(true); }, isOpen(cur)); }));
     box.appendChild(top);
     if (collapsed[b.id]) return box;
     var g = el('div', 'grid');
@@ -724,15 +746,26 @@
   }
   var openSec = {};   // Images / Loot sections opened in this page view (block id + ':img' / ':loot')
   function hasLoot(b) { return b.items.length > 0 || lootTexts(b).length > 0 || !!coinStr(b.coins); }
-  // Section heading with ✕: hides the section; with content it asks first and then removes it
+  // Section heading with ✕: hides the section and removes its content. clear() returns the undo
+  // function (or { undo, final }); with content the Undo bar offers it back.
   function secHead(title, what, has, clear, key, chg, where) {
     where = where || 'this block';
     var h = el('div', 'pshead psechead'); h.appendChild(el('span', '', title));
     h.appendChild(btn('✕', 'Remove ' + what + ' from ' + where, function () {
-      if (has() && !confirm('Remove ' + what + ' from ' + where + '?')) return;
-      openSec[key] = false; clear(); if (chg) chg(); else changed(true);
+      var full = has(), on = isOpen(cur || curCamp());
+      function redraw() { if (chg) chg(); else changed(true); }
+      openSec[key] = false; var r = clear(); redraw();
+      var u = typeof r === 'function' ? r : r && r.undo, fin = r && r.final;
+      if (full && u) ECUndo.offer(what + ' from ' + where, function () { if (!on()) return false; u(); openSec[key] = true; redraw(); }, fin);
+      else if (fin) fin();
     }, 'ghost rm'));
     return h;
+  }
+  // Coins, items and magic items of a block / person / location taken out (for the undo)
+  function takeLoot(n) {
+    var o = { coins: n.coins, loot: n.loot, items: n.items };
+    n.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = []; n.items = [];
+    return function () { n.coins = o.coins; n.loot = o.loot; n.items = o.items; };
   }
 
   // ---- Images ----
@@ -744,6 +777,8 @@
     if (cur && ex.indexOf(cur.id) < 0 && allImageIds(cur).indexOf(id) > -1) return true;
     return allPreps().some(function (x) { return ex.indexOf(x.p.id) < 0 && (!cur || x.p.id !== cur.id) && allImageIds(x.p).indexOf(id) > -1; });
   }
+  // Deletes pictures that no session uses any more
+  function dropPics(list) { setTimeout(function () { list.forEach(function (x) { if (!usedElsewhere(x.id)) ECImages.remove(x.id); }); }, 0); }
   function addImages(b, files) {
     files = [].filter.call(files || [], function (f) { return /^image\//.test(f.type); });
     if (!files.length) return;
@@ -753,7 +788,7 @@
       return pr.then(function () {
         return ECImages.fromFile(f).then(function (rec) { return ECImages.put(rec, where).then(function (id) { b.images.push({ id: id, caption: f.name && !/^image\.\w+$/i.test(f.name) ? f.name.replace(/\.[^.]+$/, '') : '', w: rec.w, h: rec.h, size: 'm' }); changed(true); }); });
       });
-    }, Promise.resolve()).then(function () { msg('Image added.'); }).catch(function (e) { msg(''); alert('Could not add image: ' + e.message); });
+    }, Promise.resolve()).then(function () { msg('Image added.'); }).catch(function (e) { msg(''); ecAlert('Could not add image: ' + e.message); });
   }
   function hydrate(root) {
     [].forEach.call(root.querySelectorAll('img[data-img]:not([src])'), function (im) {
@@ -764,8 +799,8 @@
   function drawImages(b) {
     var sec = el('div', 'psec pimgsec');
     sec.appendChild(secHead('Images', b.images.length === 1 ? 'the picture' : 'the ' + b.images.length + ' pictures', function () { return b.images.length > 0; }, function () {
-      var ids = b.images.map(function (x) { return x.id; }); b.images = [];
-      setTimeout(function () { ids.forEach(function (id) { if (!usedElsewhere(id)) ECImages.remove(id); }); }, 0);
+      var old = b.images; b.images = [];
+      return { undo: function () { b.images = old.concat(b.images); }, final: function () { dropPics(old); } };
     }, b.id + ':img'));
     var grid = el('div', 'pimgs');
     b.images.forEach(function (x, i) {
@@ -782,10 +817,8 @@
       tools.appendChild(sz);
       tools.appendChild(btn('◀', 'Move left', function () { move(b.images, i, -1); }));
       tools.appendChild(btn('▶', 'Move right', function () { move(b.images, i, 1); }));
-      tools.appendChild(btn('✕', 'Remove image', function () {
-        if (!confirm('Remove this image?')) return;
-        b.images.splice(i, 1); changed(true);
-        if (!usedElsewhere(x.id)) ECImages.remove(x.id);
+      tools.appendChild(btn('✕', 'Remove image', function () {   // the picture itself is deleted when the removal is final
+        ECUndo.offer(x.caption.trim() ? 'the image "' + x.caption.trim() + '"' : 'the image', takeOut(b.images, i, function () { changed(true); }, isOpen(cur)), function () { dropPics([x]); });
       }, 'ghost rm'));
       f.appendChild(tools); grid.appendChild(f);
     });
@@ -855,7 +888,7 @@
       row.appendChild(t);
       row.appendChild(btn('▲', 'Move up', function () { move(o.loot, i, -1); }));
       row.appendChild(btn('▼', 'Move down', function () { move(o.loot, i, 1); }));
-      row.appendChild(removeBtn('item', function () { return !!x.text.trim(); }, function () { o.loot.splice(i, 1); chg(); }));
+      row.appendChild(removeBtn('item', function () { return !!x.text.trim(); }, function () { return takeOut(o.loot, i, chg, isOpen(cur || curCamp())); }));
       sec.appendChild(row);
     });
     function addLoot() {
@@ -872,7 +905,7 @@
         nb.appendChild(el('b', '', d.name || 'Unnamed item')); nb.appendChild(el('span', '', ' ' + itemInfo(d) + (x.ref ? '' : ' · copy')));
         li.appendChild(nb);
         li.appendChild(btn('Edit', 'Open in Magic Items', function () { if (window.MagicItems) MagicItems.open(x.ref, x.data, 'prep'); }, 'ghost del'));
-        li.appendChild(removeBtn('"' + (d.name || 'Unnamed item') + '"', function () { return true; }, function () { o.items.splice(i, 1); chg(); }));
+        li.appendChild(removeBtn('"' + (d.name || 'Unnamed item') + '"', function () { return true; }, function () { return takeOut(o.items, i, chg, isOpen(cur || curCamp())); }));
         ul.appendChild(li);
       });
       sec.appendChild(ul);
@@ -904,9 +937,7 @@
   }
   function drawLoot(b) {
     var sec = el('div', 'psec ploot');
-    sec.appendChild(secHead('Loot', 'the loot (coins, items, magic items)', function () { return hasLoot(b); }, function () {
-      b.coins = { cp: 0, sp: 0, gp: 0, pp: 0 }; b.loot = []; b.items = [];
-    }, b.id + ':loot'));
+    sec.appendChild(secHead('Loot', 'the loot (coins, items, magic items)', function () { return hasLoot(b); }, function () { return takeLoot(b); }, b.id + ':loot'));
     lootFields(sec, b, b.id + ':i', schedule, function () { changed(true); });
     return sec;
   }
@@ -922,7 +953,7 @@
       nb.appendChild(el('b', '', m.name)); nb.appendChild(el('span', '', ' CR ' + crOf(m.data) + ' · ' + xpOf(m.data).toLocaleString('en-US') + ' XP' + (m.ref ? '' : ' · copy')));
       li.appendChild(nb);
       li.appendChild(btn('Edit', 'Open in the builder', function () { editMonster(m); }, 'ghost del'));
-      li.appendChild(removeBtn('"' + m.name + '" from the encounter', function () { return true; }, function () { b.monsters.splice(i, 1); changed(true); }));
+      li.appendChild(removeBtn('"' + m.name + '" from the encounter', function () { return true; }, function () { return takeOut(b.monsters, i, function () { changed(true); }, isOpen(cur)); }));
       ul.appendChild(li);
     });
     if (!b.monsters.length) ul.appendChild(el('li', 'empty', 'No monsters yet – add some below.'));
@@ -973,7 +1004,7 @@
       row.appendChild(inp);
       row.appendChild(btn('▲', 'Move up', function () { move(b.riddle.hints, i, -1); }));
       row.appendChild(btn('▼', 'Move down', function () { move(b.riddle.hints, i, 1); }));
-      row.appendChild(removeBtn('hint', function () { return !!String(b.riddle.hints[i]).trim(); }, function () { b.riddle.hints.splice(i, 1); changed(true); }));
+      row.appendChild(removeBtn('hint', function () { return !!String(b.riddle.hints[i]).trim(); }, function () { return takeOut(b.riddle.hints, i, function () { changed(true); }, isOpen(cur)); }));
       sec.appendChild(row);
     });
     sec.appendChild(btn('+ Hint', 'Add a hint', function () {
@@ -998,7 +1029,7 @@
       } else top.appendChild(el('span', 'ptag', 'Text'));
       top.appendChild(btn('▲', 'Move up', function () { move(b.story, i, -1); }));
       top.appendChild(btn('▼', 'Move down', function () { move(b.story, i, 1); }));
-      top.appendChild(removeBtn('part', function () { return !!part.text.trim(); }, function () { b.story.splice(i, 1); changed(true); }));
+      top.appendChild(removeBtn('part', function () { return !!part.text.trim(); }, function () { return takeOut(b.story, i, function () { changed(true); }, isOpen(cur)); }));
       row.appendChild(top);
       var ta = el('textarea'); ta.rows = 2; ta.placeholder = part.kind === 'npc' ? 'What this person does or says here …' : part.kind === 'loc' ? 'What happens at this place …' : 'What happens …';
       bindText(ta, part, 'text'); row.appendChild(ta);
@@ -1195,13 +1226,16 @@
     draw(); drawList(); msg('');
   }
   function deleteCamp(c, ss) {
-    if (!confirm('Delete the campaign "' + (c.name || 'Untitled campaign') + '"'
-      + (ss.length ? ' and its ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') + ' (' + ss.map(function (x) { return '"' + (x.p.title || 'Untitled session') + '"'; }).join(', ') + ')' : '')
-      + '?\n\nThis cannot be undone. To keep a session, move it to another campaign or to "— no campaign —" first.')) return;
-    if (ss.length) dropPreps(ss);
-    ECCampaigns.remove(c.id).catch(function (e) { alert(e.message); });
+    // the campaign and its sessions go at once; Undo brings all of them back
+    var ce = ECCampaigns.entry(c.id), r = ss.length ? dropPreps(ss) : null;
+    ECCampaigns.remove(c.id).catch(function (e) { ecAlert(e.message); });
     if (campId === c.id) { campId = null; draw(); }
     drawList();
+    var name = c.name || 'Untitled campaign';
+    ECUndo.offer('the campaign "' + name + '"' + (ss.length ? ' and its ' + ss.length + ' session' + (ss.length === 1 ? '' : 's') : ''), function () {
+      (ce ? ECCampaigns.restore(ce) : Promise.resolve()).then(function () { return r && r.undo(); })
+        .then(function () { drawList(); msg('"' + name + '" is back.'); }, function (e) { drawList(); ecAlert('Could not undo: ' + e.message); });
+    }, r && r.final);
   }
   function lootOf(c) {
     var out = [];
@@ -1309,7 +1343,7 @@
       c.party.forEach(function (m, i) {
         var row = el('div', 'pprow');
         [['name', 'Character'], ['player', 'Player'], ['cls', 'Class & level, e.g. Wizard 5']].forEach(function (k) { var inp = el('input'); inp.placeholder = k[1]; inp.setAttribute('aria-label', k[1]); row.appendChild(bindText(inp, m, k[0], campChanged)); });
-        row.appendChild(removeBtn('character', function () { return !!(m.name.trim() || m.player.trim() || m.cls.trim() || m.notes.trim()); }, function () { c.party.splice(i, 1); campChanged(true); }));
+        row.appendChild(removeBtn('character', function () { return !!(m.name.trim() || m.player.trim() || m.cls.trim() || m.notes.trim()); }, function () { return takeOut(c.party, i, function () { campChanged(true); }, isOpen(c)); }));
         var nn = el('textarea'); nn.rows = 1; nn.placeholder = 'Notes (optional): goals, secrets, items …'; nn.setAttribute('aria-label', 'Notes'); row.appendChild(bindText(nn, m, 'notes', campChanged));
         fp.appendChild(row);
       });
@@ -1347,7 +1381,7 @@
     Promise.all(ids.map(function (id) { return ECImages.get(id).then(function (r) { return [id, r]; }); })).then(function (list) {
       if (list.length) { data.imageData = {}; list.forEach(function (x) { if (x[1]) data.imageData[x[0]] = { d: x[1].d, w: x[1].w, h: x[1].h }; }); }
       return dirP.then(function (dir) { return saveBlob(dir, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), name); });
-    }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') ecAlert('Export failed: ' + e.message); });
   }
   function importCampaigns(list) {
     return list.reduce(function (pr, c) {
@@ -1472,7 +1506,7 @@
       if (list.length) { data.imageData = {}; list.forEach(function (x) { if (x[1]) data.imageData[x[0]] = { d: x[1].d, w: x[1].w, h: x[1].h }; }); }
       var blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
       return dirP.then(function (dir) { return saveBlob(dir, blob, name); });
-    }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') ecAlert('Export failed: ' + e.message); });
   }
   function printPrep() { UI.print('prep'); }
   // Printing (button or Ctrl+P): the read view with everything expanded; afterwards back to how it was
@@ -1552,10 +1586,12 @@
         li.appendChild(el('b', '', new Date(v.at).toLocaleString()));
         li.appendChild(el('span', '', ' · ' + n + ' block' + (n === 1 ? '' : 's') + ' · ' + Math.round(words / 1000) + ' kB' + (v.why ? ' · ' + v.why : '')));
         li.appendChild(btn('Restore', 'Make this the current version', function () {
-          if (!confirm('Restore the version from ' + new Date(v.at).toLocaleString() + '?')) return;
-          histAdd(cur, 'before restore', true);
-          var keep = cur.updated; cur = normalize(JSON.parse(JSON.stringify(p))); cur.id = id; cur.updated = keep;
-          S.changed(); persistNow(); dl.close(); draw(); drawList(); msg('Version restored.');
+          ecConfirm('Restore the version from ' + new Date(v.at).toLocaleString() + '?', 'Restore').then(function (ok) {
+            if (!ok || !cur || cur.id !== id) return;
+            histAdd(cur, 'before restore', true);
+            var keep = cur.updated; cur = normalize(JSON.parse(JSON.stringify(p))); cur.id = id; cur.updated = keep;
+            S.changed(); persistNow(); dl.close(); draw(); drawList(); msg('Version restored.');
+          });
         }));
         li.appendChild(btn('Download', 'Download this version as JSON', function () {
           var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' }));

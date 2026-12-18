@@ -122,6 +122,16 @@ input[aria-invalid="true"]{border-color:#c0392b}
 .cdialog{border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);max-width:340px;padding:18px}
 .cdialog::backdrop{background:rgba(0,0,0,.45)}
 .cdialog form{text-align:right;margin:0}
+/* Dialogs inside the page + Undo bar (shared.js) */
+.ecdlg{max-width:min(460px,92vw)}
+.ecdlgtext{white-space:pre-line;margin:0 0 14px;line-height:1.45}
+.ecdlg input{width:100%;box-sizing:border-box;margin:0 0 14px}
+.ecdlgbtns{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.undobar{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;background:var(--panel);color:var(--ink);border:1px solid var(--accent);border-radius:8px;padding:8px 10px 8px 14px;box-shadow:0 4px 18px rgba(0,0,0,.25);max-width:calc(100vw - 24px);font-size:.92rem}
+.undobar[hidden]{display:none}
+.undobar .undotext{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.undobar button{flex:none}
+@media print{.undobar,.ecdlg{display:none!important}}
 
 .draftbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--accent);border-radius:6px;padding:10px 12px;margin:0 0 14px;font-size:.9rem}
 .draftbar span{flex:1;min-width:200px}

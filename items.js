@@ -131,7 +131,7 @@
     onSaved: function (where) { drawListSoon(); if (where === 'local') notify(); },
     onConflict: function (fresh, mine) {
       draw(); drawList();
-      alert('"' + (fresh.name || 'Unnamed item') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
+      ecAlert('"' + (fresh.name || 'Unnamed item') + '" was changed on another device or tab in the meantime.\n\nNothing was overwritten: your changes from here were saved as a separate copy "' + mine.name + '".');
     },
     onReplaced: function () { draw(); },
     onAccount: function () { cur = null; curWhere = null; draw(); drawList(); },
@@ -196,19 +196,24 @@
     lsSet('ec-item-last', where + ':' + cur.id);
     draw(); drawList(); msg('');
   }
+  // for Undo: is this item still the open one?
+  function itemOpen(it) { return function () { return cur === it; }; }
   function deleteItem(p, where) {
-    if (!confirm('Delete the magic item "' + (p.name || 'Unnamed item') + '"? This cannot be undone.')) return;
-    if (where === 'cloud') window.ECCloud.items.remove(p.id).catch(function (e) { alert(e.message); });
-    else { if (!S.removeLocal(p.id)) alert('Could not save in this browser: its storage is full or blocked.'); notify(); }
-    if (p.shareId && window.ECCloud) window.ECCloud.unshare(p.shareId).catch(function () {});   // the share link stops working
+    var keep = JSON.parse(JSON.stringify(p)), uidAt = window.ECCloud && window.ECCloud.uid ? window.ECCloud.uid() : null;
+    if (where === 'cloud') window.ECCloud.items.remove(p.id).catch(function (e) { ecAlert(e.message); });
+    else { if (!S.removeLocal(p.id)) ecAlert('Could not save in this browser: its storage is full or blocked.'); notify(); }
     S.clearDraft(p.id);
     if (cur && cur.id === p.id) { S.closed(); cur = null; draw(); }
     drawList();
+    ECUndo.offer('the magic item "' + (p.name || 'Unnamed item') + '"', function () {
+      S.restore(keep, where, uidAt).then(function () { msg('"' + (keep.name || 'Unnamed item') + '" is back.'); notify(); drawList(); },
+        function (e) { ecAlert('Could not undo: ' + e.message); });
+    }, function () { if (keep.shareId && window.ECCloud) window.ECCloud.unshare(keep.shareId).catch(function () {}); });   // now the share link stops working
   }
   function moveToCloud(p) {
     S.moveToCloud(p).then(function () {
       msg('Moved to the cloud.'); drawList(); draw(); notify();
-    }).catch(function (e) { alert('Could not move: ' + e.message); });
+    }).catch(function (e) { ecAlert('Could not move: ' + e.message); });
   }
   function startNew(it) {
     if (pending()) persistNow();
@@ -226,7 +231,7 @@
   $('iImport').onclick = function () { $('iFiles').click(); };
   $('iFiles').onchange = function (e) {
     var fs = [].slice.call(e.target.files); e.target.value = '';
-    if (fs.length) ECImport.handleFiles(fs, 'items').catch(function (err) { alert('Import failed: ' + err.message); });
+    if (fs.length) ECImport.handleFiles(fs, 'items').catch(function (err) { ecAlert('Import failed: ' + err.message); });
   };
 
   // ---- Editor ----
@@ -342,7 +347,7 @@
     var n = el('input', 'mifname'); n.placeholder = 'Feature name, e.g. Spells'; n.setAttribute('aria-label', 'Feature name'); top.appendChild(bindText(n, f, 'name'));
     top.appendChild(btn('▲', 'Move up', function () { move(cur.features, i, -1); }));
     top.appendChild(btn('▼', 'Move down', function () { move(cur.features, i, 1); }));
-    top.appendChild(removeBtn('feature', function () { return !!(f.text.trim() || f.name.trim() || f.table); }, function () { cur.features.splice(i, 1); changed(true); }));
+    top.appendChild(removeBtn('feature', function () { return !!(f.text.trim() || f.name.trim() || f.table); }, function () { return takeOut(cur.features, i, function () { changed(true); }, itemOpen(cur)); }));
     box.appendChild(top);
     var t = el('textarea'); t.rows = 3; t.placeholder = 'Text of the feature (no name = a normal paragraph)'; t.setAttribute('aria-label', 'Feature text');
     box.appendChild(bindText(t, f, 'text'));
@@ -358,7 +363,10 @@
     var cr = el('tr'); cr.appendChild(el('td'));
     for (var c = 0; c < cols; c++) (function (c) {
       var td = el('td');
-      if (cols > 1) td.appendChild(removeBtn('column ' + (c + 1), function () { return t.rows.some(function (r) { return String(r[c]).trim(); }); }, function () { t.rows.forEach(function (r) { r.splice(c, 1); }); changed(true); }));
+      if (cols > 1) td.appendChild(removeBtn('column ' + (c + 1), function () { return t.rows.some(function (r) { return String(r[c]).trim(); }); }, function () {
+        var col = t.rows.map(function (r) { return r.splice(c, 1)[0]; }), on = itemOpen(cur); changed(true);
+        return function () { if (!on()) return false; t.rows.forEach(function (r, k) { r.splice(Math.min(c, r.length), 0, col[k] != null ? col[k] : ''); }); changed(true); };
+      }));
       cr.appendChild(td);
     })(c);
     tb.appendChild(cr);
@@ -374,7 +382,7 @@
         };
         td.appendChild(inp); tr.appendChild(td);
       });
-      var x = el('td'); if (ri > 0 && t.rows.length > 2) x.appendChild(removeBtn('row ' + ri, function () { return r.some(function (v) { return String(v).trim(); }); }, function () { t.rows.splice(ri, 1); changed(true); }));
+      var x = el('td'); if (ri > 0 && t.rows.length > 2) x.appendChild(removeBtn('row ' + ri, function () { return r.some(function (v) { return String(v).trim(); }); }, function () { return takeOut(t.rows, ri, function () { changed(true); }, itemOpen(cur)); }));
       tr.appendChild(x); tb.appendChild(tr);
     });
     var sc = el('div', 'mitscroll'); sc.appendChild(tb); wrap.appendChild(sc);
@@ -382,8 +390,9 @@
     br.appendChild(btn('+ Row', 'Add a row', function () { t.rows.push(t.rows[0].map(function () { return ''; })); changed(true); }));
     br.appendChild(btn('+ Column', 'Add a column', function () { t.rows.forEach(function (r) { r.push(''); }); changed(true); }));
     br.appendChild(btn('Remove table', 'Remove the table', function () {
-      if (t.title.trim() || t.rows.some(function (r) { return r.some(function (v) { return String(v).trim(); }); })) { if (!confirm('Remove this table?')) return; }
+      var full = t.title.trim() || t.rows.some(function (r) { return r.some(function (v) { return String(v).trim(); }); }), on = itemOpen(cur);
       f.table = null; changed(true);
+      if (full) ECUndo.offer('the table' + (f.name.trim() ? ' of "' + f.name.trim() + '"' : ''), function () { if (!on()) return false; f.table = t; changed(true); });
     }, 'ghost rm'));
     wrap.appendChild(br);
     return wrap;
@@ -400,16 +409,16 @@
     if (!cur) return; persistNow();
     var data = JSON.parse(JSON.stringify(cur)); delete data.updated;
     getResultsDir().then(function (dir) { return saveBlob(dir, new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), fileName(cur, '.json')); })
-      .catch(function (e) { if (e && e.name !== 'AbortError') alert('Export failed: ' + e.message); });
+      .catch(function (e) { if (e && e.name !== 'AbortError') ecAlert('Export failed: ' + e.message); });
   }
   function jpegItem() {
     if (!cur) return;
-    if (!window.html2canvas) { alert('The image library did not load. Reload the page.'); return; }
+    if (!window.html2canvas) { ecAlert('The image library did not load. Reload the page.'); return; }
     var name = fileName(cur, '-item.jpg');
     getResultsDir().then(function (dir) {
       return html2canvas($('miSb'), { scale: 3, backgroundColor: '#fdf1dc' }).then(function (cv) { return new Promise(function (r) { cv.toBlob(r, 'image/jpeg', 0.95); }); })
         .then(function (b) { return saveBlob(dir, b, name); });
-    }).catch(function (e) { if (e && e.name !== 'AbortError') alert('Could not create the image: ' + e.message); });
+    }).catch(function (e) { if (e && e.name !== 'AbortError') ecAlert('Could not create the image: ' + e.message); });
   }
   // Read-only link (the same link is updated when you share again)
   function shareItem(b) {
@@ -435,18 +444,19 @@
     list = list.map(function (p) { p = normalize(JSON.parse(JSON.stringify(p))); delete p.shareId; return p; });
     var target = cloudOK() ? 'cloud' : 'local';
     if (ctx === 'viewer' && window.Viewer) {
-      if (list.length > 40 && !confirm('Add ' + list.length + ' magic items to the viewer?')) return Promise.resolve(0);
-      list.forEach(function (p) { window.Viewer.add({ kind: 'item', src: 'file', name: p.name, data: p }); });
-      return Promise.resolve(list.length);
+      return (list.length > 40 ? ecConfirm('Add ' + list.length + ' magic items to the viewer?', 'Add') : Promise.resolve(true)).then(function (ok) {
+        if (!ok) return 0;
+        list.forEach(function (p) { window.Viewer.add({ kind: 'item', src: 'file', name: p.name, data: p }); });
+        return list.length;
+      });
     }
     var have = {}; allItems().forEach(function (x) { have[(x.p.name || '').toLowerCase()] = x; });
-    var dup = list.filter(function (p) { return have[(p.name || '').toLowerCase()]; }).length, mode = 'both';
-    if (list.length > 1) {
-      var q = 'Import ' + list.length + ' magic items ' + (target === 'cloud' ? 'into your cloud list' : 'into this browser') + '?';
-      if (dup) q += '\n\n' + dup + ' of them already exist (same name).\nOK = skip those, Cancel = stop.';
-      if (!confirm(q)) return Promise.resolve(0);
-      mode = 'skip';
-    }
+    var dup = list.filter(function (p) { return have[(p.name || '').toLowerCase()]; }).length;
+    if (list.length < 2) return go('both');
+    var q = 'Import ' + list.length + ' magic items ' + (target === 'cloud' ? 'into your cloud list' : 'into this browser') + '?';
+    if (dup) q += '\n\n' + dup + ' of them already exist (same name) – they are skipped.';
+    return ecConfirm(q, dup ? 'Import, skip those' : 'Import').then(function (ok) { return ok ? go('skip') : 0; });
+    function go(mode) {
     var todo = [];
     list.forEach(function (p) {
       var ex = have[(p.name || '').toLowerCase()];
@@ -459,7 +469,7 @@
       msg('Saving ' + todo.length + ' item(s) …');
       var C = window.ECCloud.items;
       done = (C.saveMany ? C.saveMany(todo, function (d, t) { msg('Saving ' + d + ' / ' + t + ' …'); }) : Promise.all(todo.map(function (p) { return C.save(p); })));
-    } else { if (!S.addLocal(todo)) alert('Could not save in this browser: its storage is full or blocked.'); notify(); done = Promise.resolve(); }
+    } else { if (!S.addLocal(todo)) ecAlert('Could not save in this browser: its storage is full or blocked.'); notify(); done = Promise.resolve(); }
     return done.then(function () {
       drawList();
       if (todo.length === 1) openItem(todo[0], target);
@@ -467,6 +477,7 @@
       msg('Imported ' + todo.length + ' magic item' + (todo.length === 1 ? '' : 's') + (list.length - todo.length ? ', skipped ' + (list.length - todo.length) + ' that already existed' : '') + '.');
       return todo.length;
     });
+    }
   }
 
   // ---- Cloud hookup + unsaved drafts ----
