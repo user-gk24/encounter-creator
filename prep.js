@@ -321,8 +321,19 @@
   var collapsed = {};
   var openB = {}, openE = {};   // read mode: which blocks / side entries are expanded (default: all collapsed)
   var drawN = 0;   // counts redraws (a redraw after a click is skipped if the click already redrew)
+  // Redraw keeps the scroll position (page and side list) while the same session / campaign is shown
+  var drawKey = '';
   function draw() {
     drawN++;
+    var root = $('pEditor'), key = (campId || '') + '|' + (cur ? cur.id : '') + '|' + mode, same = key === drawKey;
+    var wy = window.scrollY, os = root.querySelector('.pside'), ss = os ? os.scrollTop : 0;
+    drawKey = key;
+    drawNow();
+    if (!same) return;
+    if (Math.abs(window.scrollY - wy) > 1) window.scrollTo(window.scrollX, wy);
+    var ns = root.querySelector('.pside'); if (ns && ss) ns.scrollTop = ss;
+  }
+  function drawNow() {
     var root = $('pEditor'), sy = root.closest('.pane') ? root.closest('.pane').scrollTop : 0;
     root.innerHTML = '';
     if (campId) return drawCamp(root, sy);
