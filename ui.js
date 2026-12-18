@@ -108,6 +108,16 @@
   if (window.ResizeObserver) new ResizeObserver(setHH).observe(hdr); else window.addEventListener('resize', setHH);
   setHH();
 
+  // ---- Colours: like the computer (default), light or dark ----
+  var ts = $('themeSel');
+  if (ts) {
+    ts.value = lsGet('ec-theme') === 'light' || lsGet('ec-theme') === 'dark' ? lsGet('ec-theme') : '';
+    ts.onchange = function () {
+      lsSet('ec-theme', ts.value);
+      if (ts.value) document.documentElement.setAttribute('data-theme', ts.value); else document.documentElement.removeAttribute('data-theme');
+    };
+  }
+
   // ---- Drawer ----
   var drawer = $('drawer'), back = $('drawerBack'), menuBtn = $('menuBtn');
   function openDrawer() {

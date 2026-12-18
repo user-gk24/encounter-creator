@@ -1,6 +1,9 @@
 :root{--bg:#f1f0ee;--panel:#fff;--ink:#23211f;--mute:#6b6762;--line:#d6d2cc;--accent:#58180d;--accent-ink:#fff;--sb-bg:#fdf1dc;--sb-ink:#1e1a16;--sb-red:#7a200d;
 box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root{--bg:#1a1918;--panel:#262422;--ink:#ece8e2;--mute:#a09a92;--line:#3d3a36;--accent:#c4553f;--accent-ink:#fff}}
+/* Colours: the computer's setting, or Light / Dark chosen in the menu (data-theme on <html>) */
+:root{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1a1918;--panel:#262422;--ink:#ece8e2;--mute:#a09a92;--line:#3d3a36;--accent:#c4553f;--accent-ink:#fff;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#1a1918;--panel:#262422;--ink:#ece8e2;--mute:#a09a92;--line:#3d3a36;--accent:#c4553f;--accent-ink:#fff;color-scheme:dark}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Bitter",Georgia,serif}
