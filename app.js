@@ -79,6 +79,21 @@ $('skills').addEventListener('click',function(e){
   i.dispatchEvent(new Event('change',{bubbles:true}));
 });
 function setExpertise(list){[].forEach.call($('skills').querySelectorAll('input'),function(i){var on=i.checked&&list.indexOf(i.value)>-1;i.dataset.exp=on?'1':'';i.parentNode.classList.toggle('exp',on)})}
+// Ability scores: an empty field counts as 10, so the arrows (keys or the small arrows in the
+// field) start there: the first ↑ gives 11, ↓ gives 9 (the browser alone would jump to 1).
+ABS.forEach(function(id){
+  var i=$(id),dir=0;
+  i.addEventListener('keydown',function(e){if((e.key==='ArrowUp'||e.key==='ArrowDown')&&i.value==='')i.value='10'});
+  i.addEventListener('pointerdown',function(e){
+    var r=i.getBoundingClientRect();
+    dir=i.value===''&&e.clientX>r.right-28?(e.clientY<r.top+r.height/2?1:-1):0;   // on the small arrows of an empty field
+  });
+  i.addEventListener('input',function(e){
+    if(dir&&!e.inputType&&i.value==='1')i.value=String(10+dir);   // the browser stepped from empty to 1
+    dir=0;
+  });
+  i.addEventListener('pointerup',function(){setTimeout(function(){dir=0},0)});
+});
 $('customSaves').innerHTML=ABS.map(function(a){return'<label>'+a.toUpperCase()+' save<input type="number" step="1" id="cs-'+a+'"></label>'}).join('');
 $('customSkills').innerHTML=SKILLS.map(function(k){return'<label>'+esc(k[0])+'<input type="number" step="1" data-skill="'+esc(k[0])+'"></label>'}).join('');
 function joinList(a){return a.join(a.some(function(x){return x.indexOf(',')>-1})?'; ':', ')}
