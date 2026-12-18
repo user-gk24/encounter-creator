@@ -414,9 +414,10 @@
         arr.splice(i, 1); onCh(true);
       }, 'ghost rm'));
       row.appendChild(top);
-      if (kind === 'npc') row.appendChild(modeSwitch(n, onCh));
+      row.appendChild(modeSwitch(n, onCh, kind));
       row.appendChild(ds);
       if (kind === 'npc' && n.adv) row.appendChild(personAdv(n, onCh));
+      if (kind === 'loc' && n.adv) row.appendChild(locationAdv(n, own, onCh));
       box.appendChild(row);
     });
     box.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
@@ -441,10 +442,10 @@
     n.coins = n.coins || { cp: 0, sp: 0, gp: 0, pp: 0 }; n.loot = n.loot || []; n.items = n.items || [];
     return n;
   }
-  function modeSwitch(n, onCh) {
+  function modeSwitch(n, onCh, kind) {
     var w = el('div', 'pmode'); w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Basic or advanced');
     [['Basic', false], ['Advanced', true]].forEach(function (x) {
-      var b = btn(x[0], x[1] ? 'More fields: species, role, stat block, inventory …' : 'Just name and description (advanced details are kept)', function () { if (!!n.adv === x[1]) return; n.adv = x[1]; if (x[1]) advDefaults(n); onCh(true); }, 'ghost');
+      var b = btn(x[0], x[1] ? (kind === 'loc' ? 'More fields: type, environment, where it lies, capital …' : 'More fields: species, role, stat block, inventory …') : 'Just name and description (advanced details are kept)', function () { if (!!n.adv === x[1]) return; n.adv = x[1]; if (x[1]) (kind === 'loc' ? locDefaults : advDefaults)(n); onCh(true); }, 'ghost');
       b.setAttribute('aria-pressed', String(!!n.adv === x[1])); w.appendChild(b);
     });
     return w;
@@ -517,6 +518,48 @@
     }
     return w;
   }
+  // ---- Advanced locations: type, environment, inside (layer above), capital ----
+  var LTYPES = ['Plane', 'Continent', 'Region', 'Country / Kingdom', 'Province', 'City', 'Town', 'Village', 'Hamlet', 'District', 'Castle / Fortress', 'Temple', 'Tavern / Inn', 'Shop', 'Building', 'Ruin', 'Dungeon', 'Cave', 'Forest', 'Mountain', 'Lake / River', 'Island', 'Road'];
+  var ENVS = ['Any', 'Arctic', 'Coastal', 'Desert', 'Forest', 'Grassland', 'Hill', 'Mountain', 'Planar', 'Swamp', 'Underdark', 'Underwater', 'Urban'];
+  function locDefaults(n) { ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf'].forEach(function (k) { n[k] = n[k] || ''; }); return n; }
+  function ltypeOf(n) { return !n.adv ? '' : n.ltype === 'custom' ? (n.ltypeCustom || '').trim() : (n.ltype || ''); }
+  function envOf(n) { return !n.adv ? '' : n.env === 'custom' ? (n.envCustom || '').trim() : (n.env || ''); }
+  function locById(list, id) { return id ? list.filter(function (x) { return x.id === id; })[0] || null : null; }
+  // The places above n (nearest first), only advanced ones count; stops at loops
+  function ancestors(n, list) {
+    var out = [], seen = {}; seen[n.id] = 1;
+    for (var x = n.adv ? locById(list, n.parent) : null; x && !seen[x.id]; x = x.adv ? locById(list, x.parent) : null) { out.push(x); seen[x.id] = 1; }
+    return out;
+  }
+  function isCapital(n, list) { return !!(n.adv && n.capitalOf && ancestors(n, list).some(function (a) { return a.id === n.capitalOf; })); }
+  function locationAdv(n, own, onCh) {
+    locDefaults(n);
+    var list = pool('loc', own), w = el('div', 'padv'), g = el('div', 'grid');
+    g.appendChild(field('Type', selectOf(LTYPES.map(function (x) { return [x, x]; }).concat([['custom', 'Custom…']]), n.ltype, '—', function (v) { n.ltype = v; onCh(true); })));
+    if (n.ltype === 'custom') { var ct = el('input'); ct.placeholder = 'e.g. Floating island'; g.appendChild(field('Custom type', bindText(ct, n, 'ltypeCustom', onCh))); }
+    g.appendChild(field('Environment', selectOf(ENVS.map(function (x) { return [x, x]; }).concat([['custom', 'Custom…']]), n.env, '—', function (v) { n.env = v; onCh(true); })));
+    if (n.env === 'custom') { var ce = el('input'); ce.placeholder = 'e.g. Volcanic'; g.appendChild(field('Custom environment', bindText(ce, n, 'envCustom', onCh))); }
+    // Inside: any other location except itself and the places inside it (no loops)
+    var below = {}; (function mark(id) { list.forEach(function (x) { if (x.parent === id && x.adv && !below[x.id] && x.id !== n.id) { below[x.id] = 1; mark(x.id); } }); })(n.id);
+    var opts = list.filter(function (x) { return x.id !== n.id && !below[x.id]; }).map(function (x) { return [x.id, (x.name || 'Unnamed location') + (ltypeOf(x) ? ' (' + ltypeOf(x) + ')' : '')]; });
+    g.appendChild(field('Inside', selectOf(opts, n.parent, '— nowhere —', function (v) { n.parent = v; if (!v) n.capitalOf = ''; onCh(true); })));
+    var anc = ancestors(n, list);
+    if (anc.length) g.appendChild(field('Capital of', selectOf(anc.map(function (a) { return [a.id, a.name || 'Unnamed location']; }), anc.some(function (a) { return a.id === n.capitalOf; }) ? n.capitalOf : '', '— not a capital —', function (v) { n.capitalOf = v; onCh(); })));
+    w.appendChild(g);
+    return w;
+  }
+  // Read mode: path, environment, capital and the places inside (side list and popup)
+  function locationRead(n, list) {
+    var h = '', anc = ancestors(n, list).reverse();
+    if (anc.length) h += '<p class="rpath">' + anc.concat([n]).map(function (x) { return (x === n ? '<b>' : '') + esc(x.name || 'Unnamed location') + (isCapital(x, list) ? ' (capital)' : '') + (x === n ? '</b>' : ''); }).join(' → ') + '</p>';
+    var facts = [ltypeOf(n), envOf(n)].filter(Boolean);
+    if (facts.length) h += '<p class="rfacts">' + esc(facts.join(' · ')) + '</p>';
+    var caps = list.filter(function (x) { return x.capitalOf === n.id && isCapital(x, list); });
+    if (caps.length) h += '<p><b class="k">Capital</b> ' + caps.map(function (x) { return esc(x.name || 'Unnamed location'); }).join(', ') + '</p>';
+    var kids = list.filter(function (x) { return x.adv && x.parent === n.id && x.id !== n.id; });
+    if (kids.length) h += '<p><b class="k">Places here</b> ' + kids.map(function (x) { return esc(x.name || 'Unnamed location') + (ltypeOf(x) ? ' <span class="rspec">(' + esc(ltypeOf(x)) + ')</span>' : ''); }).join(', ') + '</p>';
+    return h;
+  }
   // Read mode: the extra lines of an advanced person (side list and popup)
   function personRead(n) {
     var kind = [n.size, n.ctype ? n.ctype.toLowerCase() : ''].filter(Boolean).join(' ');
@@ -544,6 +587,12 @@
     if (!n.name.trim()) { alert('Give the ' + K.one + ' a name first.'); return; }
     var c = window.ECCampaigns && ECCampaigns.edit(p.campaignId); if (!c) { alert('The campaign was not found.'); return; }
     var same = c[K.list].filter(function (x) { return x.name.trim().toLowerCase() === n.name.trim().toLowerCase(); })[0];
+    // a location inside places that exist only in this session: they can come along
+    var extra = [];
+    if (kind === 'loc') {
+      var up = ancestors(n, pool('loc', p)).filter(function (a) { return p.locations.indexOf(a) > -1; });
+      if (up.length && confirm('"' + n.name + '" lies inside ' + up.map(function (a) { return '"' + (a.name || 'Unnamed location') + '"'; }).join(' → ') + ', which ' + (up.length === 1 ? 'is' : 'are') + ' only in this session.\n\nOK = move ' + (up.length === 1 ? 'it' : 'them') + ' to the campaign too\nCancel = move only "' + n.name + '"')) extra = up;
+    }
     function finish(target) {
       if (target) {   // use the campaign's entry: add the text, point everything here to it
         var d = n.description.trim();
@@ -552,11 +601,13 @@
           if (kind === 'loc' && b.locationId === n.id) { b.locationId = target.id; b.locationName = target.name; }
           b.story.forEach(function (s) { if (s.npcId === n.id) { s.npcId = target.id; s.npcName = target.name; } if (s.locId === n.id) { s.locId = target.id; s.locName = target.name; } });
         });
+        if (kind === 'loc') p.locations.concat(extra).forEach(function (x) { if (x.parent === n.id) x.parent = target.id; if (x.capitalOf === n.id) x.capitalOf = target.id; });
       } else c[K.list].push(JSON.parse(JSON.stringify(n)));
+      extra.forEach(function (a) { c.locations.push(JSON.parse(JSON.stringify(a))); });
       ECCampaigns.changed();
       // the campaign is saved first, then the entry leaves the session (nothing gets lost in between)
       Promise.resolve(ECCampaigns.persist()).then(function () {
-        var i = p[K.list].indexOf(n); if (i > -1) p[K.list].splice(i, 1);
+        [n].concat(extra).forEach(function (x) { var i = p[K.list].indexOf(x); if (i > -1) p[K.list].splice(i, 1); });
         if (cur === p) { changed(true); msg('"' + n.name + '" is now in the campaign "' + (c.name || 'Untitled campaign') + '".'); }
         else { S.changed(); S.persist(); }
       });
@@ -1008,9 +1059,10 @@
           + '<summary title="Show details and highlight where it appears"><b>' + esc(n.name || 'Unnamed ' + K.one) + '</b>'
           + (k === 'npc' && n.adv && speciesOf(n) ? ' <span class="rspec">· ' + esc(speciesOf(n)) + '</span>' : '')
           + (k === 'npc' && n.adv && (n.status === 'dead' || n.status === 'missing') ? ' <span class="rspec">(' + esc(labelOf(STATUSES, n.status).toLowerCase()) + ')</span>' : '')
+          + (k === 'loc' && ltypeOf(n) ? ' <span class="rspec">· ' + esc(ltypeOf(n)) + (isCapital(n, arr) ? ', capital' : '') + '</span>' : '')
           + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>'
           + (function () {
-            var x = (k === 'npc' && n.adv ? personRead(n) : '') + (n.description ? txtL(n.description) : '');
+            var x = (k === 'npc' && n.adv ? personRead(n) : '') + (k === 'loc' ? locationRead(n, arr) : '') + (n.description ? txtL(n.description) : '');
             return x ? '<div>' + x + '</div>' : '<div class="rempty">No description.</div>';
           })() + '</details></li>';
       }).join('') + '</ul>'
