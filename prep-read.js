@@ -5,22 +5,27 @@
   var $ = function (i) { return document.getElementById(i); };
   // Functions used by the other Session Prep files
   P.drawRead = drawRead; P.infoPopup = infoPopup; P.ql = ql; P.qlPopup = qlPopup; P.readHtml = readHtml; P.setAll = setAll; P.sideHtml = sideHtml;
-  P.toggleNpcSb = toggleNpcSb; P.txtL = txtL; P.wireSplit = wireSplit;
+  P.toggleNpcSb = toggleNpcSb; P.pcPopup = pcPopup; P.txtL = txtL; P.wireSplit = wireSplit;
 
-  function ql(kind, id, labelHtml) { return '<button type="button" class="ql ql-' + kind + '" data-k="' + kind + '" data-id="' + esc(id) + '" title="Show in the list">' + labelHtml + '</button>'; }
+  function ql(kind, id, labelHtml) { return '<button type="button" class="ql ql-' + kind + '" data-k="' + kind + '" data-id="' + esc(id) + '" title="' + (kind === 'pc' ? 'Show the character' : 'Show in the list') + '">' + labelHtml + '</button>'; }
   // Text with line breaks and @mentions of people/locations as quicklinks
   function txtL(s) {
     var h = esc(s || '');
     if (P.owner() && h.indexOf('@') > -1) {
       var names = [];
       ['npc', 'loc'].forEach(function (k) { P.pool(k).forEach(function (x) { if (x.name.trim()) names.push({ k: k, id: x.id, name: esc(x.name.trim()) }); }); });
+      // players: the character's or the player's name (a person or place with the same name comes first)
+      var taken = {}; names.forEach(function (x) { taken[x.name.toLowerCase()] = 1; });
+      P.players().forEach(function (m) {
+        [m.name, m.player].forEach(function (nm) { nm = esc((nm || '').trim()); if (nm && !taken[nm.toLowerCase()]) { taken[nm.toLowerCase()] = 1; names.push({ k: 'pc', id: m.id, name: nm }); } });
+      });
       names.sort(function (a, b) { return b.name.length - a.name.length; });
       if (names.length) {
         var re = new RegExp('@(' + names.map(function (n) { return P.escRe(n.name); }).join('|') + ')', 'gi');
         h = h.replace(re, function (m, g) { var n = names.filter(function (x) { return x.name.toLowerCase() === g.toLowerCase(); })[0]; return ql(n.k, n.id, g); });
       }
     }
-    return h.replace(/\r?\n/g, '<br>');
+    return h.replace(/\r?\n/g, '<br>').replace(/\t+/g, '<span class="tab">$&</span>');   // tabs keep their width
   }
   P.openB = {}; P.openE = {};   // read mode: which blocks / side entries are expanded (default: all collapsed)
   // Read mode: path, environment, capital, places inside, people there and treasure (side list and popup)
@@ -53,6 +58,13 @@
     if (inv.length) h += '<p class="rinv"><b class="k">Inventory</b> ' + esc(inv.join(' · ')) + '</p>';
     if (n.monster) { var d = P.monNow(n.monster) || {}; h += '<p><button type="button" class="rnpcsb" data-id="' + esc(n.id) + '">Stat block: ' + esc((d.basic && d.basic.name) || n.monster.name || 'Monster') + '</button></p>'; sideMons[n.id] = n.monster; }
     return h;
+  }
+  // After the description: personality traits, ideals, bonds, flaws and history of an advanced person,
+  // the history of an advanced place
+  function personMore(n, k) {
+    if (!n.adv) return '';
+    var keys = k === 'loc' ? [['history', 'History']] : ECSchema.PERSONALITY;
+    return keys.map(function (x) { return (n[x[0]] || '').trim() ? '<p class="rpers"><b class="k">' + x[1] + '</b> ' + txtL(n[x[0]]) + '</p>' : ''; }).join('');
   }
   var sideMons = {};
   // Opens / closes the stat block under a "Stat block: …" button in the read view or the popup
@@ -138,7 +150,7 @@
           + (k === 'loc' && P.ltypeOf(n) ? ' <span class="rspec">· ' + esc(P.ltypeOf(n)) + (P.isCapital(n, arr) ? ', capital' : '') + '</span>' : '')
           + (cset[n.id] ? ' <i class="ctag">campaign</i>' : '') + '</summary>'
           + (function () {
-            var x = (k === 'npc' && n.adv ? personRead(n, P.pool('loc', p)) : '') + (k === 'loc' ? locationRead(n, arr, P.pool('npc', p)) : '') + (n.description ? txtL(n.description) : '');
+            var x = (k === 'npc' && n.adv ? personRead(n, P.pool('loc', p)) : '') + (k === 'loc' ? locationRead(n, arr, P.pool('npc', p)) : '') + (n.description ? txtL(n.description) : '') + personMore(n, k);
             return x ? '<div>' + x + '</div>' : '<div class="rempty">No description.</div>';
           })() + '</details></li>';
       }).join('') + '</ul>'
@@ -207,6 +219,7 @@
       // Quicklink in the text -> mark the entry in the side list
       var q = e.target.closest('.ql');
       if (q) {
+        if (q.dataset.k === 'pc') { pcPopup(q.dataset.id); return; }
         if (qlPopup(rv, q)) return;   // phone / narrow: a popup instead of scrolling to the list
         clearMarks(rv); q.classList.add('hl');
         var it = rv.querySelector('.pside li[data-k="' + q.dataset.k + '"][data-id="' + q.dataset.id + '"]');
@@ -240,7 +253,7 @@
       dl.appendChild(popHead(q.dataset.k, h)); dl.appendChild(body);
       dl.addEventListener('click', function (e) {
         var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
-        var n = e.target.closest('.ql'); if (n) { e.preventDefault(); qlPopup(root, n); }   // a name inside the text
+        var n = e.target.closest('.ql'); if (n) { e.preventDefault(); if (n.dataset.k === 'pc') pcPopup(n.dataset.id); else qlPopup(root, n); }   // a name inside the text
       });
     } });
     return true;
@@ -253,16 +266,33 @@
     var t = k === 'loc' ? P.ltypeOf(n) + (P.isCapital(n, list) ? (P.ltypeOf(n) ? ', ' : '') + 'capital' : '') : (n.adv ? P.speciesOf(n) : '');
     var h = el('h3', '', n.name || (k === 'npc' ? 'Unnamed person' : 'Unnamed location')); if (t) h.appendChild(el('span', 'rspec', ' · ' + t));
     var body = el('div', 'qlbody'), prev = P.ctx; P.ctx = o;
-    try { body.innerHTML = (k === 'loc' ? locationRead(n, list, npcs) : n.adv ? personRead(n, list) : '') + (n.description ? txtL(n.description) : ''); } finally { P.ctx = prev; }
+    try { body.innerHTML = (k === 'loc' ? locationRead(n, list, npcs) : n.adv ? personRead(n, list) : '') + (n.description ? txtL(n.description) : '') + personMore(n, k); } finally { P.ctx = prev; }
     if (!body.textContent.trim()) body.innerHTML = '<p class="hint">No description yet.</p>';
     var dl = ecPanel({ cls: 'qlpop', single: 'qlpop', label: n.name || '', build: function (d) {
       d.appendChild(popHead(k, h)); d.appendChild(body);
       d.addEventListener('click', function (e) {
         var nsb = e.target.closest('.rnpcsb'); if (nsb) { toggleNpcSb(nsb); return; }
-        var q = e.target.closest('.ql'); if (q) { e.preventDefault(); infoPopup(o, q.dataset.k, q.dataset.id); }
+        var q = e.target.closest('.ql'); if (q) { e.preventDefault(); if (q.dataset.k === 'pc') pcPopup(q.dataset.id); else infoPopup(o, q.dataset.k, q.dataset.id); }
       });
     }, buttons: [btn('Edit', 'Show it in the list to edit it', function () { dl.close(); P.reveal(id); }, 'ghost'), ['Close', 'close', '']] });
   }
   // Head of a person / place popup: "Person" / "Location" and the name
-  function popHead(k, h) { var head = el('div', 'qlhead'); head.appendChild(el('span', 'qlkind', k === 'npc' ? 'Person' : 'Location')); head.appendChild(h); return head; }
+  function popHead(k, h) { var head = el('div', 'qlhead'); head.appendChild(el('span', 'qlkind', k === 'npc' ? 'Person' : k === 'pc' ? 'Player character' : 'Location')); head.appendChild(h); return head; }
+  // A player character (@mention of the party): player, class & level, notes
+  function pcPopup(id) {
+    var c = (window.ECCampaigns ? ECCampaigns.list() : []).map(function (x) { return x.p; }).filter(function (x) { return (x.party || []).some(function (m) { return m.id === id; }); })[0];
+    if (!c) return;
+    var m = c.party.filter(function (x) { return x.id === id; })[0];
+    var h = el('h3', '', m.name || m.player || 'Unnamed character'); if (m.cls) h.appendChild(el('span', 'rspec', ' · ' + m.cls));
+    var body = el('div', 'qlbody'), prev = P.ctx; P.ctx = c;
+    try {
+      body.innerHTML = (m.player ? '<p><b class="k">Player</b> ' + esc(m.player) + '</p>' : '') + (m.cls ? '<p><b class="k">Class &amp; level</b> ' + esc(m.cls) + '</p>' : '')
+        + (m.notes ? '<p class="rtab">' + txtL(m.notes) + '</p>' : '');
+    } finally { P.ctx = prev; }
+    if (!body.textContent.trim()) body.innerHTML = '<p class="hint">No details yet.</p>';
+    var dl = ecPanel({ cls: 'qlpop', single: 'qlpop', label: m.name || m.player || '', build: function (d) {
+      d.appendChild(popHead('pc', h)); d.appendChild(body);
+      d.addEventListener('click', function (e) { var q = e.target.closest('.ql'); if (!q) return; e.preventDefault(); if (q.dataset.k === 'pc') pcPopup(q.dataset.id); else infoPopup(c, q.dataset.k, q.dataset.id); });
+    }, buttons: [btn('Party list', 'Open the campaign with the party list', function () { dl.close(); P.openCamp(c.id); }, 'ghost'), ['Close', 'close', '']] });
+  }
 })(window.ECPrep);

@@ -45,11 +45,14 @@ The four tabs at the top (or ☰ on a phone) switch between the sections. The me
 - **New session prep** starts an empty session. **From template…** starts one with ready blocks (Social evening, Combat night, Dungeon crawl or your own). **New campaign** groups sessions.
 - A session is made of **blocks**: story, combat, riddle, lore, combat + riddle, or your own type. Each block can have a location, story parts, pictures (drag & drop or Ctrl+V), loot (coins, items, magic items) and, in combat blocks, monsters from your list.
 - **People and places** go in the column on the right. Write **@Name** in any text to link to them.
-  - Switch an entry to **Advanced** for more fields. For people: species, role, attitude, a stat block and an inventory. For places: type, environment, which place it lies in, capital and treasure.
+  - Switch an entry to **Advanced** for more fields. For people: species, role, attitude, personality traits, ideals, bonds, flaws, history, a stat block and an inventory. For places: type, environment, which place it lies in, capital, history and treasure.
+  - The characters of the campaign's party list can be mentioned too: **@** and the character's or the player's name.
   - ▾ folds an entry down to its name.
   - **To campaign** moves a person or place into the campaign, so every session of it can use them.
 - **Encounter difficulty:** combat blocks show Low / Moderate / High for your party (number of characters and level), using the 2024 XP budgets.
 - **Read** mode shows the session ready to run. Click a name to see that person or place, and click a monster to open its stat block.
+- **Tab** in a text field types a tab (for simple columns); **Esc** and then Tab, or Shift+Tab, leaves the field.
+- **Printing** (Ctrl+P or Print) always prints the read version with everything opened, including every stat block and magic item.
 - On the campaign page you'll find the sessions, the party, the loot of all sessions and the **World**: your places as a tree, built from "lies in". Click a place to see it.
 - **Copy to…** copies a block, with the people and places it uses, into another session. **Save as template** keeps a session's layout for later. Earlier versions of a session can be restored under **Versions**.
 

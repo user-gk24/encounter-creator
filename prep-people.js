@@ -99,6 +99,28 @@
     g.appendChild(P.field('Status', selectOf(P.STATUSES, n.status, '—', function (v) { n.status = v; onCh(); })));
     g.appendChild(P.field('Found at', selectOf(P.pool('loc', own).map(function (x) { return [x.id, x.name || 'Unnamed location']; }), n.foundAt, '— nowhere in particular —', function (v) { n.foundAt = v; onCh(); })));
     w.appendChild(g);
+    // Personality (traits, ideals, bonds, flaws – two by two where there is room) and History:
+    // shown when they have text or after "+ Personality" / "+ History", like the stat block and inventory
+    var who0 = (n.name || 'this person').trim() || 'this person';
+    function textSec(key, title, keys) {
+      var has = function () { return keys.some(function (k) { return (n[k] || '').trim(); }); };
+      if (!has() && !P.openSec[key]) return false;
+      var sec = el('div', 'psec ppersec');
+      sec.appendChild(P.secHead(title, 'the ' + title.toLowerCase(), has, function () {
+        var old = keys.map(function (k) { return n[k]; }); keys.forEach(function (k) { n[k] = ''; });
+        return function () { keys.forEach(function (k, i) { n[k] = old[i]; }); };
+      }, key, function () { onCh(true); }, who0));
+      var pt = el('div', 'grid ppers');
+      ECSchema.PERSONALITY.filter(function (x) { return keys.indexOf(x[0]) > -1; }).forEach(function (x) {
+        var t = el('textarea'); t.rows = x[0] === 'history' ? 3 : 2; t.placeholder = x[2];
+        var f = P.field(x[0] === 'history' ? '' : x[1], P.bindText(t, n, x[0], onCh)); if (x[0] === 'history') { f.classList.add('wide'); t.setAttribute('aria-label', 'History'); }
+        pt.appendChild(f);
+      });
+      sec.appendChild(pt); w.appendChild(sec);
+      return true;
+    }
+    var kPers = n.id + ':pers', kHist = n.id + ':hist';
+    var showPers = textSec(kPers, 'Personality', ['traits', 'ideals', 'bonds', 'flaws']), showHist = textSec(kHist, 'History', ['history']);
     var kSb = n.id + ':sb', kInv = n.id + ':inv', who = (n.name || 'this person').trim() || 'this person';
     var showSb = !!n.monster || P.openSec[kSb], showInv = P.hasLoot(n) || P.openSec[kInv];
     // Stat block: a monster from the Builder (a copy is kept for share links and deleted monsters)
@@ -141,8 +163,10 @@
     inv.appendChild(P.secHead('Inventory', 'the inventory', function () { return P.hasLoot(n); }, function () { return P.takeLoot(n); }, kInv, function () { onCh(true); }, who));
     P.lootFields(inv, n, 'inv:' + n.id, function () { onCh(); }, function () { onCh(true); });
     if (showInv) w.appendChild(inv);
-    if (!showSb || !showInv) {
+    if (!showSb || !showInv || !showPers || !showHist) {
       var ab = el('div', 'paddsec');
+      if (!showPers) ab.appendChild(btn('+ Personality', 'Personality traits, ideals, bonds and flaws', function () { P.openSec[kPers] = true; onCh(true); }, 'ghost'));
+      if (!showHist) ab.appendChild(btn('+ History', 'Where they come from, what happened to them', function () { P.openSec[kHist] = true; onCh(true); }, 'ghost'));
       if (!showSb) ab.appendChild(btn('+ Stat block', 'Link a monster from your list as stat block', function () { P.openSec[kSb] = true; onCh(true); }, 'ghost'));
       if (!showInv) ab.appendChild(btn('+ Inventory', 'Coins, items and magic items this person carries', function () { P.openSec[kInv] = true; onCh(true); }, 'ghost'));
       w.appendChild(ab);
@@ -168,8 +192,22 @@
     var tr = el('div', 'psec pinv ptreas');
     tr.appendChild(P.secHead('Treasure', 'the treasure', function () { return P.hasLoot(n); }, function () { return P.takeLoot(n); }, kT, function () { onCh(true); }, (n.name || 'this location').trim() || 'this location'));
     P.lootFields(tr, n, 'tre:' + n.id, function () { onCh(); }, function () { onCh(true); });
+    // History of the place (added with a button, like the treasure)
+    var kH = n.id + ':hist', showH = !!(n.history || '').trim() || P.openSec[kH];
+    if (showH) {
+      var hs = el('div', 'psec ppersec');
+      hs.appendChild(P.secHead('History', 'the history', function () { return !!(n.history || '').trim(); }, function () { var o = n.history; n.history = ''; return function () { n.history = o; }; }, kH, function () { onCh(true); }, (n.name || 'this location').trim() || 'this location'));
+      var ht = el('textarea'); ht.rows = 3; ht.placeholder = 'How it came to be, what happened here …'; ht.setAttribute('aria-label', 'History');
+      var hg = el('div', 'grid ppers'), hf = P.field('', P.bindText(ht, n, 'history', onCh)); hf.classList.add('wide'); hg.appendChild(hf); hs.appendChild(hg);
+      w.appendChild(hs);
+    }
     if (showT) w.appendChild(tr);
-    else { var ab = el('div', 'paddsec'); ab.appendChild(btn('+ Treasure', 'Coins, items and magic items kept at this place', function () { P.openSec[kT] = true; onCh(true); }, 'ghost')); w.appendChild(ab); }
+    if (!showT || !showH) {
+      var ab = el('div', 'paddsec');
+      if (!showH) ab.appendChild(btn('+ History', 'How it came to be, what happened here', function () { P.openSec[kH] = true; onCh(true); }, 'ghost'));
+      if (!showT) ab.appendChild(btn('+ Treasure', 'Coins, items and magic items kept at this place', function () { P.openSec[kT] = true; onCh(true); }, 'ghost'));
+      w.appendChild(ab);
+    }
     return w;
   }
   // Dropdown of people or locations, with "New …" at the end

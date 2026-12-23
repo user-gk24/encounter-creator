@@ -1,0 +1,37 @@
+import os, sys; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lib'))
+from th import *
+# Tabs: the Tab key types a tab in Session Prep text fields; tabs keep their width when shown
+async def main():
+    if LOGIN: fresh_cloud()
+    async with async_playwright() as p:
+        ctx, pg = await newctx(p,'t33', w=1400, init=PRINT_INIT)
+        await show(pg,'prep'); await pg.click('#pNew'); await pg.fill('#pEditor .ptitle','Tab Night')
+        ta=pg.locator('#pEditor fieldset.pblock').first.locator('textarea').first
+        await ta.click(); await pg.keyboard.type('Name'); await pg.keyboard.press('Tab'); await pg.keyboard.type('Gold')
+        await pg.keyboard.press('Enter'); await pg.keyboard.type('Ann'); await pg.keyboard.press('Tab'); await pg.keyboard.type('12')
+        v=await ta.input_value(); still=await pg.evaluate("document.activeElement===document.querySelector('#pEditor fieldset.pblock textarea')")
+        check('33.1 Tab in a text field types a tab (focus stays)', v=='Name\tGold\nAnn\t12' and still, (v, still))
+        await pg.keyboard.press('Escape'); await pg.keyboard.press('Tab')
+        left=await pg.evaluate("document.activeElement!==document.querySelector('#pEditor fieldset.pblock textarea')")
+        await ta.click(); await pg.keyboard.press('End'); await pg.keyboard.press('Shift+Tab')
+        left2=await pg.evaluate("document.activeElement!==document.querySelector('#pEditor fieldset.pblock textarea')")
+        check('33.2 Esc then Tab, or Shift+Tab, leaves the field', left and left2 and await ta.input_value()==v, (left, left2))
+        tin=await pg.locator('#pEditor .ptitle').count()
+        await pg.locator('#pEditor .ptitle').focus(); await pg.keyboard.press('Tab')
+        moved=await pg.evaluate("!document.activeElement.classList.contains('ptitle')")
+        check('33.3 in one-line fields Tab still moves on', moved)
+        await pg.wait_for_timeout(1200)
+        await pg.locator('#pEditor .pseg button', has_text='Read').click(); await pg.wait_for_timeout(300)
+        await pg.evaluate("document.querySelectorAll('#pRead details').forEach(d=>d.open=true)")
+        w=await pg.evaluate("(()=>{const t=document.querySelector('#pRead .pmain .tab');if(!t)return 0;return t.getBoundingClientRect().width})()")
+        sp=await pg.evaluate("(()=>{const s=document.createElement('span');s.textContent=' ';document.querySelector('#pRead .pmain').appendChild(s);const w=s.getBoundingClientRect().width;s.remove();return w})()")
+        check('33.4 read view: the tab is a real gap (wider than a space)', w>sp*1.5, (w, sp))
+        X="""(()=>{const tabs=[...document.querySelectorAll('#pRead .pmain .tab')];return tabs.map(t=>{const n=t.nextSibling;const r=document.createRange();r.setStart(n,0);r.setEnd(n,1);return Math.round(r.getBoundingClientRect().left)})})()"""
+        xs=await pg.evaluate(X)
+        await pg.evaluate("window.dispatchEvent(new Event('beforeprint'))"); await pg.emulate_media(media='print'); await pg.wait_for_timeout(400)
+        xp=await pg.evaluate(X); await pg.emulate_media(media='screen'); await pg.evaluate("window.dispatchEvent(new Event('afterprint'))"); await pg.wait_for_timeout(300)
+        check('33.5 columns after tabs line up ("Gold" above "12"), on screen and in print', len(xs)==2 and xs[0]==xs[1] and len(xp)==2 and xp[0]==xp[1], (xs, xp))
+        check('33.6 no page errors', not pg.errs, pg.errs[:3])
+        await ctx.close()
+    summary()
+asyncio.run(main())

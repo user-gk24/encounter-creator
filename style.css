@@ -760,6 +760,11 @@ body.is-admin .tabs .navitem.admin-only{display:inline-block}
 .pmode button[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .padv{display:grid;gap:8px;margin-top:6px}
 .padv > .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.padv > .ppers{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.rpers{margin:6px 0 0}
+/* Tabs in texts keep their width (read view, popups, print); text fields show them too */
+.tab{white-space:pre;tab-size:4em}   /* tab stops every 4em (like a word processor), so short columns line up */
+#pEditor textarea{tab-size:4em}
 .pnpcmon .top{display:flex;gap:6px;align-items:center}
 .pnpcmon .open{flex:1;text-align:left}
 .rspec{font-weight:400;color:var(--sb-mute,var(--mute))}

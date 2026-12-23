@@ -43,10 +43,10 @@ async def main():
         check('2.12 Copy as text: "Copied", text follows style', note and 'Copied' in note and c24!=c14 and 'Orc Chief' in c24 and 'Armor Class' in c14, (note, c24[:60], c14[:60]))
         one=await pg.evaluate("(()=>{const d=collectJSON();d.basic.name='Imported Imp';return JSON.stringify(d)})()")
         two=await pg.evaluate("(()=>{const d=collectJSON();d.basic.name='Imported Ogre';return JSON.stringify(d)})()")
-        open(FIX+'imp1.json','w').write(one); open(FIX+'imp2.json','w').write(two)
-        await pg.set_input_files('#mFiles',FIX+'imp1.json'); await pg.wait_for_timeout(1500)
+        open(TMP+'/imp1.json','w').write(one); open(TMP+'/imp2.json','w').write(two)
+        await pg.set_input_files('#mFiles',TMP+'/imp1.json'); await pg.wait_for_timeout(1500)
         ok1=await pg.input_value('#name')=='Imported Imp' and 'Imported Imp' in await ls()
-        await pg.set_input_files('#mFiles',[FIX+'imp1.json',FIX+'imp2.json']); await pg.wait_for_timeout(800)
+        await pg.set_input_files('#mFiles',[TMP+'/imp1.json',TMP+'/imp2.json']); await pg.wait_for_timeout(800)
         dlg=await pg.evaluate("[...document.querySelectorAll('dialog[open] [data-a=cloud]')].map(b=>b.textContent)")
         if dlg:
             await pg.locator('dialog[open] select').first.select_option('both')

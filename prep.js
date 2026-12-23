@@ -89,18 +89,29 @@
   var printState = null;
   window.addEventListener('ec-print', function (e) {
     if (e.detail.indexOf('prep') < 0 || printState || (!P.cur && !P.campId)) return;
-    printState = { mode: P.mode };
+    // what is open in read mode is remembered (openB / openE / openS): printing must not change that
+    printState = { mode: P.mode, memo: JSON.stringify({ B: P.openB, E: P.openE, S: P.openS || {} }) };
     if (P.mode !== 'read') { P.mode = 'read'; P.draw(); }
     var rv = $('pRead'); if (!rv) return;
     printState.open = [].map.call(rv.querySelectorAll('details'), function (d) { return d.open; });
     [].forEach.call(rv.querySelectorAll('details'), function (d) { d.open = true; });
     P.hydrate(rv);
+    // every stat block and magic item card shown too (monsters of combat blocks, items, people's stat blocks)
+    var had = [].slice.call(rv.querySelectorAll('.sb'));
+    [].forEach.call(rv.querySelectorAll('.rmon'), function (b) { if (!b.parentNode.querySelector('.sb')) b.click(); });
+    [].forEach.call(rv.querySelectorAll('.rnpcsb'), function (b) { var nx = b.parentNode.nextElementSibling; if (!(nx && nx.classList.contains('sb'))) P.toggleNpcSb(b); });
+    [].forEach.call(rv.querySelectorAll('.sb'), function (x) { if (had.indexOf(x) < 0) x.classList.add('printonly'); });
   });
   window.addEventListener('ec-afterprint', function () {
     var st = printState; printState = null;
     if (!st) return;
+    var memo = JSON.parse(st.memo);
+    function put(o, v) { Object.keys(o).forEach(function (k) { delete o[k]; }); Object.keys(v).forEach(function (k) { o[k] = v[k]; }); }
+    setTimeout(function () { put(P.openB, memo.B); put(P.openE, memo.E); if (P.openS) put(P.openS, memo.S); }, 0);   // after the toggle events of opening / closing
     if (st.mode !== P.mode) { P.mode = st.mode; P.draw(); return; }
-    var rv = $('pRead'); if (rv && st.open) [].forEach.call(rv.querySelectorAll('details'), function (d, i) { if (i < st.open.length) d.open = st.open[i]; });
+    var rv = $('pRead'); if (!rv) return;
+    [].forEach.call(rv.querySelectorAll('.sb.printonly'), function (x) { x.remove(); });
+    if (st.open) [].forEach.call(rv.querySelectorAll('details'), function (d, i) { if (i < st.open.length) d.open = st.open[i]; });
   });
 
   function importPreps(list, keepCamp) {
@@ -190,7 +201,7 @@
     e.scrollIntoView({ block: 'center' }); e.classList.add('flash');
     setTimeout(function () { e.classList.remove('flash'); }, 1600);
   }
-  window.Prep = { list: function () { return P.allPreps(); }, openById: openById, reveal: reveal, sharedView: sharedView, importPreps: importPreps, importCampaigns: P.importCampaigns, openCampaign: P.openCamp, campaign: function () { return P.curCamp(); }, current: function () { return P.cur; }, open: P.openPrep, redraw: P.draw, save: P.persistNow, readHtml: function () { return P.cur ? P.readHtml(P.cur) : ''; } };
+  window.Prep = { pcPopup: function (id) { P.pcPopup(id); }, list: function () { return P.allPreps(); }, openById: openById, reveal: reveal, sharedView: sharedView, importPreps: importPreps, importCampaigns: P.importCampaigns, openCampaign: P.openCamp, campaign: function () { return P.curCamp(); }, current: function () { return P.cur; }, open: P.openPrep, redraw: P.draw, save: P.persistNow, readHtml: function () { return P.cur ? P.readHtml(P.cur) : ''; } };
   if (!P.cur && !P.campId) restoreLast();
   P.draw(); P.drawList();
 })(window.ECPrep);

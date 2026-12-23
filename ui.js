@@ -183,12 +183,15 @@
       preps.forEach(function (x) { (x.p[k[0]] || []).forEach(function (n) { if (hit(n.name)) out.push({ name: n.name || k[2], sub: 'session “' + (x.p.title || 'Untitled session') + '”', go: function () { Prep.openById(x.p.id); setTimeout(function () { Prep.reveal(n.id); }, 50); } }); }); });
       add(k[1], out);
     });
+    var pcs = [];   // player characters of the campaigns' party lists (by character or player name)
+    camps.forEach(function (x) { if (x.p.showParty) (x.p.party || []).forEach(function (m) { if (hit(m.name) || hit(m.player)) pcs.push({ name: m.name || m.player || 'Unnamed character', sub: [m.player && m.name ? 'played by ' + m.player : '', m.cls, 'campaign “' + cname[x.p.id] + '”'].filter(Boolean).join(' · '), go: function () { Prep.openCampaign(x.p.id); setTimeout(function () { Prep.pcPopup(m.id); }, 50); } }); }); });
+    add('Players', pcs);
     return groups;
   }
   function drawHits() {
     var q = sdlg.querySelector('input').value, ul = sdlg.querySelector('.shits'), groups = searchAll(q);
     ul.innerHTML = ''; sHits = [];
-    if (!q.trim()) { ul.appendChild(el('li', 'empty', 'Search monsters, magic items, sessions, campaigns, people and places by name.')); return; }
+    if (!q.trim()) { ul.appendChild(el('li', 'empty', 'Search monsters, magic items, sessions, campaigns, people, places and players by name.')); return; }
     if (!groups.length) { ul.appendChild(el('li', 'empty', 'Nothing found for “' + q.trim() + '”.')); return; }
     groups.forEach(function (g) {
       ul.appendChild(el('li', 'shead', g.title + ' (' + g.list.length + ')'));

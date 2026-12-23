@@ -107,6 +107,10 @@ Temporary files (browser profiles, screenshots, PDFs) go to `<temp folder>/ec-te
 | `t27_clickable_world.py` | Clickable places and World popups |
 | `t28_templates_copy.py` | Session templates, "Copy to…" |
 | `t29_header.py` | The header stays at the top |
+| `t30_person_sheet.py` | Advanced people: personality traits, ideals, bonds, flaws, history; history of places |
+| `t31_player_mentions.py` | @mentions of the party's player characters |
+| `t32_print_expanded.py` | Printing: always the read version, every stat block and item shown |
+| `t33_tabs.py` | Tabs: the Tab key in text fields, tabs shown as gaps |
 | `c01_account_switch.py` | Switching accounts never saves into the wrong one |
 | `c02_friends_share.py` | Friend requests, approving, conflicts, share links |
 | `c03_blocking_campaign_delete.py` | Removing and unblocking friends; deleting a campaign with its sessions |

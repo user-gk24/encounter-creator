@@ -49,6 +49,19 @@
   function field(label, input) { var l = el('label', 'pf'); l.appendChild(document.createTextNode(label)); l.appendChild(input); return l; }
   function move(arr, i, d) { var j = i + d; if (j < 0 || j >= arr.length) return; var t = arr[i]; arr[i] = arr[j]; arr[j] = t; changed(true); }
 
+  // Tab in a text field of Session Prep types a tab; Esc and then Tab (or Shift+Tab) leaves the field
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== 'TEXTAREA' || !t.closest('#pEditor')) return;
+    if (e.key === 'Escape') { t.dataset.tabOut = '1'; return; }
+    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (t.dataset.tabOut) { delete t.dataset.tabOut; return; }
+    e.preventDefault();
+    t.setRangeText('\t', t.selectionStart, t.selectionEnd, 'end');
+    t.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.addEventListener('focusout', function (e) { if (e.target && e.target.dataset) delete e.target.dataset.tabOut; });
+
   var collapsed = {};
   P.drawN = 0;   // counts redraws (a redraw after a click is skipped if the click already redrew)
   // Redraw keeps the scroll position (page and side list) while the same session / campaign is shown

@@ -22,7 +22,7 @@ async def main():
         t=L(k); bt=await t.evaluate("r=>[...r.querySelectorAll('.paddsec button')].map(b=>b.textContent)")
         await t.locator('.paddsec button', has_text='+ Treasure').click(); await pg.wait_for_timeout(200); t=L(k)
         await t.locator('.ptreas .pcoin', has_text='GP').locator('input').fill('100'); await t.locator('.ptreas button', has_text='+ Item').click(); await pg.keyboard.type('Crown')
-        check('18.2 location treasure is added with "+ Treasure"', bt==['+ Treasure'] and await t.locator('.ptreas').count()==1, bt)
+        check('18.2 location treasure is added with "+ Treasure"', bt==['+ History','+ Treasure'] and await t.locator('.ptreas').count()==1, bt)
         await pg.locator('#pEditor button', has_text='+ Person').first.click(); await pg.locator('#pEditor .pnpc input').last.fill('Captain Vex'); await pg.keyboard.press('Tab'); await pg.wait_for_timeout(150)
         await P(0).locator('.pmode button', has_text='Advanced').click(); await pg.wait_for_timeout(150)
         fopts=await sel(P(0),'Found at').evaluate("s=>[...s.options].map(o=>o.textContent)")

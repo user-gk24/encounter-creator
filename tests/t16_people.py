@@ -17,11 +17,11 @@ async def main():
         adv=await R.locator('.padv').count()==1 and await R.locator('textarea').first.input_value()=='Grumpy pirate'
         check('16.2 Advanced keeps name and description and adds the fields', adv)
         heads=await R.evaluate("r=>[...r.querySelectorAll('.psechead span')].map(s=>s.textContent)"); bt=await R.evaluate("r=>[...r.querySelectorAll('.paddsec button')].map(s=>s.textContent)")
-        check('16.2b Stat block and Inventory are added with buttons (hidden at first)', heads==[] and bt==['+ Stat block','+ Inventory'], (heads, bt))
+        check('16.2b Stat block and Inventory are added with buttons (hidden at first)', heads==[] and bt==['+ Personality','+ History','+ Stat block','+ Inventory'], (heads, bt))
         await R.locator('.paddsec button', has_text='+ Stat block').click(); await pg.wait_for_timeout(200); R=pg.locator('#pEditor .pnpc').first
         await R.locator('.paddsec button', has_text='+ Inventory').click(); await pg.wait_for_timeout(200); R=pg.locator('#pEditor .pnpc').first
         heads=await R.evaluate("r=>[...r.querySelectorAll('.psechead span')].map(s=>s.textContent)")
-        check('16.2c the buttons open "Stat block" and "Inventory"', heads==['Stat block','Inventory'] and await R.locator('.paddsec').count()==0, heads)
+        check('16.2c the buttons open "Stat block" and "Inventory"', heads==['Stat block','Inventory'] and await R.evaluate("r=>[...r.querySelectorAll('.paddsec button')].map(s=>s.textContent).join()")=='+ Personality,+ History', heads)
         ct=await R.locator('.padv select').nth(1).evaluate("s=>[...s.options].map(o=>o.textContent)"); sz=await R.locator('.padv select').nth(2).evaluate("s=>[...s.options].map(o=>o.textContent)")
         check('16.2d creature type (Humanoid … Undead) and size (Tiny … Gargantuan) dropdowns', ct[1:]==['Humanoid','Aberration','Beast','Celestial','Construct','Dragon','Elemental','Fey','Fiend','Giant','Monstrosity','Ooze','Plant','Undead'] and sz[1:]==['Tiny','Small','Medium','Large','Huge','Gargantuan'], (ct, sz))
         await R.locator('.padv select').nth(1).select_option('Humanoid'); await R.locator('.padv select').nth(2).select_option('Medium')

@@ -28,13 +28,17 @@ var ECSchema = (function () {
   // ---- People and places (in sessions and campaigns) ----
   // Basic: id, name, description. "Advanced" adds the fields below when it is switched on.
   function entry(n) { n.id = n.id || newId(); n.name = n.name || ''; n.description = n.description || ''; return n; }
+  // Texts of an advanced person, like on a character sheet: [key, label, placeholder]
+  var PERSONALITY = [['traits', 'Personality traits', 'How they talk and act …'], ['ideals', 'Ideals', 'What they believe in …'],
+    ['bonds', 'Bonds', 'People, places, promises …'], ['flaws', 'Flaws', 'Weaknesses, vices, fears …'], ['history', 'History', 'Where they come from, what happened to them …']];
   function personAdvanced(n) {
     n.ctype = n.ctype || ''; n.size = n.size || ''; n.species = n.species || ''; n.speciesCustom = n.speciesCustom || ''; n.role = n.role || ''; n.attitude = n.attitude || ''; n.status = n.status || '';
+    PERSONALITY.forEach(function (x) { n[x[0]] = n[x[0]] || ''; });
     n.coins = n.coins || noCoins(); n.loot = n.loot || []; n.items = n.items || [];
     return n;
   }
   function placeAdvanced(n) {
-    ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf'].forEach(function (k) { n[k] = n[k] || ''; });
+    ['ltype', 'ltypeCustom', 'env', 'envCustom', 'parent', 'capitalOf', 'history'].forEach(function (k) { n[k] = n[k] || ''; });
     n.coins = n.coins || noCoins(); n.loot = n.loot || []; n.items = n.items || [];
     return n;
   }
@@ -85,7 +89,7 @@ var ECSchema = (function () {
 
   return {
     VERSION: VERSION, upgrade: upgrade, COINS: COINS,
-    personAdvanced: personAdvanced, placeAdvanced: placeAdvanced,
+    PERSONALITY: PERSONALITY, personAdvanced: personAdvanced, placeAdvanced: placeAdvanced,
     newSession: newSession, newBlock: newBlock, session: session,
     newCampaign: newCampaign, campaign: campaign
   };

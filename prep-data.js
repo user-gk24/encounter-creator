@@ -6,7 +6,7 @@ window.ECPrep = {};
   // Functions used by the other Session Prep files
   P.advDefaults = advDefaults; P.allImageIds = allImageIds; P.ancestors = ancestors; P.blockXp = blockXp; P.campEntries = campEntries;
   P.campOfPrep = campOfPrep; P.coinStr = coinStr; P.coinSum = coinSum; P.crOf = crOf; P.curCamp = curCamp; P.difficulty = difficulty; P.envOf = envOf;
-  P.escRe = escRe; P.findIn = findIn; P.hasLoot = hasLoot; P.isCapital = isCapital; P.isOpen = isOpen; P.itemNow = itemNow; P.labelOf = labelOf;
+  P.escRe = escRe; P.findIn = findIn; P.players = players; P.hasLoot = hasLoot; P.isCapital = isCapital; P.isOpen = isOpen; P.itemNow = itemNow; P.labelOf = labelOf;
   P.locById = locById; P.locDefaults = locDefaults; P.lootTexts = lootTexts; P.ltypeOf = ltypeOf; P.monNow = monNow; P.nameOf = nameOf;
   P.newBlock = newBlock; P.newPrep = newPrep; P.normalize = normalize; P.owner = owner; P.partyOf = partyOf; P.pool = pool; P.speciesOf = speciesOf;
   P.xpOf = xpOf;
@@ -53,6 +53,12 @@ window.ECPrep = {};
   function owner() { return P.ctx || (P.campId ? curCamp() : P.cur); }
   function campEntries(kind, o) { o = o || owner(); var c = o && o.format !== 'EncounterCreatorCampaign' ? campOfPrep(o) : null; return c ? c[KINDS[kind].list] : []; }
   function pool(kind, o) { o = o || owner(); if (!o) return []; return (o[KINDS[kind].list] || []).concat(campEntries(kind, o)); }
+  // The player characters that can be @mentioned: the party list of the campaign (when it is kept)
+  function players(o) {
+    o = o || owner(); if (!o) return [];
+    var c = o.format === 'EncounterCreatorCampaign' ? o : campOfPrep(o);
+    return c && c.showParty ? c.party || [] : [];
+  }
   function findIn(kind, id) { return pool(kind).filter(function (x) { return x.id === id; })[0] || null; }
   function nameOf(kind, id, fallback) { var x = findIn(kind, id); return x ? (x.name || (kind === 'npc' ? 'Unnamed person' : 'Unnamed location')) : (fallback || (kind === 'npc' ? 'Removed person' : 'Removed location')); }
   function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }

@@ -27,7 +27,8 @@ async def main():
         cl=await pg.evaluate("[document.getElementById('drawer').classList.contains('open'), document.activeElement.id]")
         check('6.4 menu: Esc closes it, focus on the menu button', op and cl==[False,'menuBtn'], (op, cl))
         ver=await pg.evaluate("document.getElementById('appVersion').textContent")
-        check('6.5 menu shows the version', ver.startswith('Version 2026-12-19'), ver)
+        vm=re.search(r'\?v=(\d{4})(\d\d)(\d\d)([a-z]*)', open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'index.html'), encoding='utf-8').read())
+        check('6.5 menu shows the version (the ?v= of index.html)', ver.startswith('Version %s-%s-%s' % vm.group(1, 2, 3)) and '(' + vm.group(4) + ')' in ver, ver)
         # --- Printing
         await show(pg,'builder'); await pg.click('#mNew'); await pg.fill('#name','Print Golem'); await pg.wait_for_timeout(1300)
         await show(pg,'items'); await pg.click('#iNew'); await pg.fill('#iEditor .miname','Print Ring'); await pg.wait_for_timeout(1300)

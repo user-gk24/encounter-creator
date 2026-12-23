@@ -64,12 +64,12 @@ async def main():
         check('8.8 a block that only has coins counts as content: Undo bar, Undo brings it back', 'block' in u and await pg.locator('#pEditor fieldset.pblock').count()==nb, u)
         # export / import keeps it
         pg.downloads.clear(); await pg.locator('#pEditor .pbar button', has_text='Export JSON').click(); await pg.wait_for_timeout(1000)
-        await pg.downloads[0].save_as(FIX+'loot.json'); d=json.load(open(FIX+'loot.json'))
+        await pg.downloads[0].save_as(TMP+'/loot.json'); d=json.load(open(TMP+'/loot.json'))
         check('8.9 export contains coins and items', d['blocks'][0]['coins']['gp']==2 and d['blocks'][0]['loot'][0]=={'text':'Longsword','qty':2}, d['blocks'][0].get('coins'))
         # old session without loot fields
         old=json.loads(json.dumps(d)); old['id']='oldsess1'; old['title']='Old Session'
         for b in old['blocks']: b.pop('coins',None); b.pop('loot',None)
-        json.dump(old, open(FIX+'oldsess.json','w')); await pg.set_input_files('#pFiles',FIX+'oldsess.json'); await pg.wait_for_timeout(1500)
+        json.dump(old, open(TMP+'/oldsess.json','w')); await pg.set_input_files('#pFiles',TMP+'/oldsess.json'); await pg.wait_for_timeout(1500)
         await pg.locator('#pList li .open', has_text='Old Session').first.click(); await pg.wait_for_timeout(300)
         ov=[await pg.locator('#pEditor fieldset.pblock').first.locator('.pcoin input').nth(i).input_value() for i in range(4)]
         check('8.10 old session without loot fields opens: coins 0, no items', ov==['0','0','0','0'] and await pg.locator('#pEditor fieldset.pblock').first.locator('.plootrow').count()==0, ov)
