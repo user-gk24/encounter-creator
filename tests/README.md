@@ -111,6 +111,8 @@ Temporary files (browser profiles, screenshots, PDFs) go to `<temp folder>/ec-te
 | `t31_player_mentions.py` | @mentions of the party's player characters |
 | `t32_print_expanded.py` | Printing: always the read version, every stat block and item shown |
 | `t33_tabs.py` | Tabs: the Tab key in text fields, tabs shown as gaps |
+| `t34_folder_in_menu.py` | The folder for exports is chosen in the menu |
+| `t35_move_people_places.py` | Moving people and places up and down |
 | `c01_account_switch.py` | Switching accounts never saves into the wrong one |
 | `c02_friends_share.py` | Friend requests, approving, conflicts, share links |
 | `c03_blocking_campaign_delete.py` | Removing and unblocking friends; deleting a campaign with its sessions |

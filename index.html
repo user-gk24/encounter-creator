@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Encounter Creator</title>
 <script>try{var t=localStorage.getItem('ec-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
-<link rel="stylesheet" href="fonts.css?v=20261223b">
-<link rel="stylesheet" href="style.css?v=20261223b">
+<link rel="stylesheet" href="fonts.css?v=20261223d">
+<link rel="stylesheet" href="style.css?v=20261223d">
 </head>
 <body>
 <header class="top"><button type="button" id="menuBtn" class="menubtn" aria-label="Open menu" aria-controls="drawer" aria-expanded="false"><span></span><span></span><span></span></button>
@@ -29,6 +29,7 @@
 <div id="splitNote" class="dnote" hidden>Split screen needs a wider window.</div>
 <div class="dsec">Settings</div>
 <label class="navsel">Stat block style<select id="styleSel"><option value="2024">2024 (Monster Manual 2024 / SRD 5.2)</option><option value="2014">2014 (classic)</option></select></label>
+<div class="navsel dirsel">Folder for exports<span id="dirInfo" class="dnote0"></span><button type="button" class="ghost" id="dirBtn" onclick="changeResultsDir()">Change folder</button></div>
 <label class="navsel">Colours<select id="themeSel"><option value="">Like the computer</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <div id="settingsSlot"></div>
 <div id="appVersion" class="dver"></div>
@@ -84,7 +85,7 @@
 </div></fieldset>
 <div id="sections"></div>
 <input type="file" id="jsonFile" accept=".json,application/json" hidden>
-<p class="savebar"><span id="saveStatus"></span> <button type="button" class="link" id="dirBtn" onclick="changeResultsDir()">Change folder</button></p>
+<p class="savebar"><span id="saveStatus" role="status"></span></p>
 </form>
 </div>
 <aside id="preview"><div class="sb" id="sb"></div></aside>
@@ -146,28 +147,28 @@
 </div>
 </section>
 </div>
-<script src="vendor/html2canvas.min.js?v=20261223b"></script>
-<script src="shared.js?v=20261223b"></script>
-<script src="schema.js?v=20261223b"></script>
-<script src="store.js?v=20261223b"></script>
-<script src="app.js?v=20261223b"></script>
-<script src="autosave.js?v=20261223b"></script>
-<script src="monsters.js?v=20261223b"></script>
-<script src="viewer.js?v=20261223b"></script>
-<script src="images.js?v=20261223b"></script>
-<script src="campaigns.js?v=20261223b"></script>
-<script src="prep-data.js?v=20261223b"></script>
-<script src="prep-store.js?v=20261223b"></script>
-<script src="prep-list.js?v=20261223b"></script>
-<script src="prep-people.js?v=20261223b"></script>
-<script src="prep-editor.js?v=20261223b"></script>
-<script src="prep-read.js?v=20261223b"></script>
-<script src="prep-campaign.js?v=20261223b"></script>
-<script src="prep.js?v=20261223b"></script>
-<script src="items.js?v=20261223b"></script>
-<script src="ui.js?v=20261223b"></script>
-<script src="formats.js?v=20261223b"></script>
-<script src="dice.js?v=20261223b"></script>
-<script type="module" src="cloud.js?v=20261223b"></script>
+<script src="vendor/html2canvas.min.js?v=20261223d"></script>
+<script src="shared.js?v=20261223d"></script>
+<script src="schema.js?v=20261223d"></script>
+<script src="store.js?v=20261223d"></script>
+<script src="app.js?v=20261223d"></script>
+<script src="autosave.js?v=20261223d"></script>
+<script src="monsters.js?v=20261223d"></script>
+<script src="viewer.js?v=20261223d"></script>
+<script src="images.js?v=20261223d"></script>
+<script src="campaigns.js?v=20261223d"></script>
+<script src="prep-data.js?v=20261223d"></script>
+<script src="prep-store.js?v=20261223d"></script>
+<script src="prep-list.js?v=20261223d"></script>
+<script src="prep-people.js?v=20261223d"></script>
+<script src="prep-editor.js?v=20261223d"></script>
+<script src="prep-read.js?v=20261223d"></script>
+<script src="prep-campaign.js?v=20261223d"></script>
+<script src="prep.js?v=20261223d"></script>
+<script src="items.js?v=20261223d"></script>
+<script src="ui.js?v=20261223d"></script>
+<script src="formats.js?v=20261223d"></script>
+<script src="dice.js?v=20261223d"></script>
+<script type="module" src="cloud.js?v=20261223d"></script>
 </body>
 </html>

@@ -390,6 +390,14 @@ label.chk input{width:auto}
 .sb table.ab24 th.mh{font-size:.65rem;letter-spacing:.04em;color:var(--sb-red);font-weight:400}
 .navsel{display:flex;flex-direction:column;gap:4px;font-size:.85rem;color:var(--ink);padding:4px 2px 8px}
 .navsel select{width:100%}
+.paddentry{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.paddentry .addsub{margin:0}
+.pmv{display:inline-flex;gap:2px;flex:none}
+.pmv button{padding:2px 6px;min-width:0;font-size:.75rem;line-height:1.2}
+.pmv button:disabled{opacity:.35;cursor:default}
+.dirsel .dnote0{font-size:.8rem;color:var(--mute);overflow-wrap:anywhere}
+.dirsel button{align-self:flex-start;padding:3px 10px;font-size:.85rem}
+.dirsel button[hidden]{display:none}
 
 /* Sub-points */
 .sb ul.subs{margin:2px 0 6px;padding-left:20px;list-style:disc}

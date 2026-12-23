@@ -31,6 +31,14 @@
     if (!arr.length) box.appendChild(el('p', 'hint pemptyhint', kind === 'npc'
       ? 'Nobody yet – add the people the players may meet. In a block, “@Name” links to them.'
       : 'No places yet – add where the session happens. In a block, “@Name” links to them.'));
+    // ▲ ▼: move a person / place up or down in the list
+    function moveBtns(top, i) {
+      if (arr.length < 2) return;
+      var mv = el('span', 'pmv');
+      var up = btn('▲', 'Move up', function () { var t = arr[i]; arr[i] = arr[i - 1]; arr[i - 1] = t; onCh(true); }, 'ghost'); up.disabled = i === 0;
+      var dn = btn('▼', 'Move down', function () { var t = arr[i]; arr[i] = arr[i + 1]; arr[i + 1] = t; onCh(true); }, 'ghost'); dn.disabled = i === arr.length - 1;
+      mv.appendChild(up); mv.appendChild(dn); top.appendChild(mv);
+    }
     arr.forEach(function (n, i) {
       var row = el('div', K.row); row.dataset.id = n.id;
       var folded = isFolded(n.id) && !!n.name.trim();   // an entry without a name is never folded
@@ -41,13 +49,14 @@
         var top0 = el('div', 'top'); top0.appendChild(fb);
         var nb = btn('', 'Show the details of ' + n.name, function () { setFolded([n.id], false); P.draw(); }, 'ghost pfoldname');
         nb.appendChild(el('b', '', n.name)); var kl = kindLine(kind, n); if (kl) nb.appendChild(el('span', 'pfoldkind', kl));
-        top0.appendChild(nb); row.appendChild(top0); box.appendChild(row); return;
+        top0.appendChild(nb); moveBtns(top0, i); row.appendChild(top0); box.appendChild(row); return;
       }
       var nm = el('input'); nm.placeholder = 'Name'; P.bindText(nm, n, 'name', onCh);
       nm.addEventListener('change', function () { var n = P.drawN; afterClick(function () { if (P.drawN === n) P.draw(); }); });
       var ds = el('textarea'); ds.rows = 2; ds.placeholder = K.ph; P.bindText(ds, n, 'description', onCh);
       var top = el('div', 'top'); if (n.name.trim()) top.appendChild(fb); top.appendChild(nm);
       var cmpT = own.format !== 'EncounterCreatorCampaign' ? P.campOfPrep(own) : null;
+      moveBtns(top, i);
       if (cmpT) top.appendChild(btn('To campaign', 'Move this ' + K.one + ' to the campaign "' + (cmpT.name || 'Untitled campaign') + '" – then every session of it can use it', function () { toCampaign(kind, n); }, 'ghost pcampbtn'));
       top.appendChild(btn('✕', 'Remove ' + K.one, function () {
         var used = blocks.some(function (b) { return (kind === 'loc' && b.locationId === n.id) || b.story.some(function (s) { return s.kind === kind && (s.npcId === n.id || s.locId === n.id); }); });
@@ -66,10 +75,12 @@
       if (kind === 'loc' && n.adv) row.appendChild(locationAdv(n, own, onCh));
       box.appendChild(row);
     });
-    box.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
+    var add = el('div', 'paddentry');   // set apart from the buttons of the last entry
+    add.appendChild(btn('+ ' + capW(K.one), 'Add a ' + K.one, function () {
       arr.push({ id: newId(), name: '', description: '' }); onCh(true);
-      var r = $('pEditor').querySelectorAll('.' + K.row + ' input'); if (r.length) r[r.length - 1].focus();
+      var r = $('pEditor').querySelectorAll('.' + K.row + ' > .top input'); if (r.length) r[r.length - 1].focus();
     }, 'ghost addsub'));
+    box.appendChild(add);
     return box;
   }
   function capW(s) { return s.charAt(0).toUpperCase() + s.slice(1); }

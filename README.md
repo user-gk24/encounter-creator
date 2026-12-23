@@ -32,7 +32,8 @@ The four tabs at the top (or ☰ on a phone) switch between the sections. The me
 2. Fill in the parts you need. Empty fields don't show up in the stat block. The **arrows** on the ability scores start at 10.
 3. Add actions, traits, reactions and so on with **+ Add …**. You can move entries with ▲▼ and remove them with ✕.
 4. Use the buttons above the form: **Export JSON**, **Download JPEG**, **Copy as text**, **Print**, **Add to viewer**, **Duplicate**.
-5. **Import JSON…** reads Encounter Creator files and SRD 5.2 monster lists. With many monsters at once, a dialog lets you choose which ones to import.
+5. Where exports are saved (Chrome and Edge can save into a folder you pick) is set in the menu under **Settings → Folder for exports**.
+6. **Import JSON…** reads Encounter Creator files and SRD 5.2 monster lists. With many monsters at once, a dialog lets you choose which ones to import.
 
 ### Viewer: at the table
 
@@ -47,7 +48,7 @@ The four tabs at the top (or ☰ on a phone) switch between the sections. The me
 - **People and places** go in the column on the right. Write **@Name** in any text to link to them.
   - Switch an entry to **Advanced** for more fields. For people: species, role, attitude, personality traits, ideals, bonds, flaws, history, a stat block and an inventory. For places: type, environment, which place it lies in, capital, history and treasure.
   - The characters of the campaign's party list can be mentioned too: **@** and the character's or the player's name.
-  - ▾ folds an entry down to its name.
+  - ▾ folds an entry down to its name, ▲▼ move it up or down.
   - **To campaign** moves a person or place into the campaign, so every session of it can use them.
 - **Encounter difficulty:** combat blocks show Low / Moderate / High for your party (number of characters and level), using the 2024 XP budgets.
 - **Read** mode shows the session ready to run. Click a name to see that person or place, and click a monster to open its stat block.

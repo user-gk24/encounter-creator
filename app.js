@@ -1223,25 +1223,28 @@ function saveBlob(dir, blob, name) {
     });
 }
 var stTimer;
+// A short message under the form ("Saved … to results/"), gone after 4 s
 function status(t) {
   var el = $('saveStatus');
   if (!el) return;
   el.textContent = t;
   clearTimeout(stTimer);
   stTimer = setTimeout(function () {
+    el.textContent = '';
     showDir();
   }, 4000);
 }
+// The folder for exports, shown in the menu (Settings) with "Change folder"
 function showDir(h) {
-  var el = $('saveStatus');
+  var el = $('dirInfo');
   if (!el) return;
   if (!FS_OK) {
-    el.textContent = 'Exports go to your Downloads folder (use Chrome or Edge to save into results/).';
+    el.textContent = 'Exports go to your Downloads folder (in Chrome or Edge you can pick a folder).';
     if ($('dirBtn')) $('dirBtn').hidden = true;
     return;
   }
   (h ? Promise.resolve(h) : loadDirHandle()).then(function (d) {
-    el.textContent = d ? 'Saving to: ' + d.name + '/' : 'Exports: you will be asked once to pick the results folder.';
+    el.textContent = d ? 'Saving to: ' + d.name + '/' : 'Not chosen yet – you will be asked at the first export.';
   });
 }
 function changeResultsDir() {
